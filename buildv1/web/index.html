@@ -47,10 +47,11 @@
       <!-- Overview: the map, what is moving, and the inputs -->
       <div class="view" id="overview">
         <section id="map">
-          <h2>Where the stock is, week by week</h2>
-          <p class="section-note">Drag the week or press play. Dots are shipments on their way; a ring is an order still being built or held at the supplier. Each warehouse shows how full it is.</p>
+          <h2>Live shipments</h2>
           <div class="timeline">
+            <button type="button" id="prev-btn" aria-label="Back one week">&larr;</button>
             <button type="button" id="play-btn" aria-label="Play the timeline">Play</button>
+            <button type="button" id="next-btn" aria-label="Forward one week">&rarr;</button>
             <input type="range" id="week-slider" min="0" max="182" value="0" step="1" aria-label="Day in the plan">
             <output id="week-label" for="week-slider"></output>
           </div>

@@ -321,6 +321,17 @@ function drawDay(withTable) {
     + (rows.join('') || '<tr><td colspan="7" class="muted">Nothing on order or in transit this week.</td></tr>') + '</tbody>';
 }
 $('week-slider').addEventListener('input', (e) => { state.day = Number(e.target.value); drawDay(true); });
+// Arrows jump to the start of the previous or next week, pausing playback.
+function stepWeek(dir) {
+  if (!state.result) return;
+  state.playing = false;
+  $('play-btn').textContent = 'Play';
+  const week = dir > 0 ? Math.floor(state.day / 7) + 1 : Math.ceil(state.day / 7) - 1;
+  state.day = Math.max(0, Math.min((state.result.weeks - 1) * 7, week * 7)); // stop on the last week's Monday
+  drawDay(true);
+}
+$('prev-btn').addEventListener('click', () => stepWeek(-1));
+$('next-btn').addEventListener('click', () => stepWeek(1));
 $('play-btn').addEventListener('click', () => {
   state.playing = !state.playing;
   $('play-btn').textContent = state.playing ? 'Pause' : 'Play';
