@@ -30,7 +30,7 @@
     <a href="#buying-plan">Buying plan<small>Summary, this week, week by week</small></a>
     <a href="#warehouses">Warehouse space<small>Space and stock by product</small></a>
     <a href="#risks">Assumptions and risks<small>And where a person decides</small></a>
-    <a href="#settings">Settings<small>Exchange rate, stockouts, deposits</small></a>
+    <a href="#settings">Settings<small>Rates, rules and how the math works</small></a>
   </nav>
 
   <main id="main">
@@ -180,6 +180,12 @@
             <button type="button" id="settings-reset">Undo settings changes</button>
             <button type="button" id="settings-save">Save as the page's workbook</button>
           </div>
+        </section>
+
+        <section id="method">
+          <h2>How the plan is calculated</h2>
+          <p class="section-note">Every formula the planner uses, in the order it runs, filled in with the numbers from the workbook loaded now. Change an input and these update with the plan.</p>
+          <div class="method" id="method-body"></div>
         </section>
       </div>
     </div>

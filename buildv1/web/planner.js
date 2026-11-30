@@ -676,7 +676,7 @@
         goods: a.money.goods, freight: a.money.freight, premium: a.money.premium, deposit: a.money.deposit, pallets: a.money.pallets, cube: a.money.cube,
       })),
       inbound: Object.keys(D.stock).flatMap((k) => D.stock[k].inbound.map((x) => ({ product: k.split('|')[0], to: k.split('|')[1], qty: x.qty, eta: iso(x.eta), from: x.from }))),
-      lanes: M.lanes.map((l) => ({ vendor: l.vendor.id, to: l.to, per: l.per, cost: l.cost, leadDays: l.leadDays })),
+      lanes: M.lanes.map((l) => ({ vendor: l.vendor.id, to: l.to, per: l.per, cost: l.cost, leadDays: l.leadDays, leadWeeks: l.leadWeeks, cashShare: l.cashShare, effCube: l.effCube, products: l.products.map((p) => p.id) })),
       transfers: D.transfers,
       rows, totals: sim.totals, series: sim.series, space: sim.space, warnings: sim.warnings, baseline: baseline.totals,
       committed: { goods: sum(actions.map((a) => a.money.goods)), freight: sum(actions.map((a) => a.money.freight)) },
