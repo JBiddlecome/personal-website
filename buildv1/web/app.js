@@ -49,6 +49,7 @@ function loadBytes(buffer, name) {
     showProblem(`"${name}" could not be read as an Excel workbook (.xlsx).`);
     return false;
   }
+  openSalesWeeks(state.sheets);
   state.name = name;
   state.edited = false;
   state.tab = state.tab && state.sheets[state.tab] ? state.tab : Object.keys(state.sheets)[0];
@@ -398,7 +399,7 @@ function renderSpace(r) {
 }
 
 function renderStock(r) {
-  let html = '<thead><tr><th>Warehouse</th><th>Last 12 weeks sold</th><th class="num">Forecast a week</th><th class="num">On hand</th><th class="num">Buffer</th><th>Planned stock, 26 weeks</th><th class="num">Lost sales</th><th>How the forecast was read</th></tr></thead><tbody>';
+  let html = '<thead><tr><th>Warehouse</th><th>Sales history</th><th class="num">Forecast a week</th><th class="num">On hand</th><th class="num">Buffer</th><th>Planned stock, 26 weeks</th><th class="num">Lost sales</th><th>How the forecast was read</th></tr></thead><tbody>';
   for (const p of r.products) {
     html += `<tr class="group"><td colspan="8">${esc(p.id)} ${esc(p.desc)}</td></tr>`;
     for (const w of r.warehouses) {
@@ -417,7 +418,7 @@ function renderStock(r) {
       if (f.spikeWeeks) flags.push(`${f.spikeWeeks} spike week${f.spikeWeeks > 1 ? 's' : ''} capped at ${f.cap.toFixed(0)}.`);
       if (Math.abs(f.trendPctPerWeek) >= 0.05 && f.level >= 6) flags.push(`Sales ${f.trendPctPerWeek > 0 ? 'rising' : 'falling'} about ${Math.abs(f.trendPctPerWeek * 100).toFixed(0)}% a week. The forecast is flat, so check it.`);
       const lost = sum(weeks.map((x) => x.lost));
-      html += `<tr><td>${esc(w.name)}</td><td class="hist"><svg viewBox="0 0 108 32">${hist}</svg></td><td class="num">${f.weekly.toFixed(1)}</td>`
+      html += `<tr><td>${esc(w.name)}</td><td class="hist"><svg viewBox="0 0 ${n * 9} 32" preserveAspectRatio="none">${hist}</svg></td><td class="num">${f.weekly.toFixed(1)}</td>`
         + `<td class="num">${int(f.onHand)}${f.incoming ? `<span class="flag">+${int(f.incoming)} on ${day(f.eta)}</span>` : ''}</td><td class="num">${int(f.buffer)}</td>`
         + `<td class="spark">${lineChart({ values: weeks.map((x) => x.end), ref: f.buffer, marks: weeks.filter((x) => x.lost > 0.05).map((x) => x.week - 1), w: 260, h: 46, pad: { l: 2, r: 2, t: 4, b: 6 },
           tips: weeks.map((x) => `Week of ${day(r.weekStarts[x.week - 1])}\nStarts with ${int(x.start)}${x.arrived ? ` (${int(x.arrived)} just landed)` : ''}\nSells ${x.sold.toFixed(1)} of ${x.demand.toFixed(1)} wanted\nEnds with ${int(x.end)}${x.lost > 0.05 ? `\nLost ${x.lost.toFixed(1)} sales` : ''}`) })}</td>`
@@ -444,7 +445,7 @@ function renderNotes(r) {
   const tight = r.warehouses.map((w) => ({ w, share: Math.max(...r.space[w.name]) / w.cap })).sort((x, y) => y.share - x.share)[0];
   const list = (items) => `<ul>${items.filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul>`;
   $('notes-body').innerHTML = `<div><h3>Assumptions the plan rests on</h3>${list([
-    `<b>Forecast.</b> A flat weekly rate per product and warehouse: the average of the last ${S.forecastWeeks} clean weeks, times the demand setting above. Spike weeks are capped. Twelve weeks of history cannot show seasonality, so none is assumed.`,
+    `<b>Forecast.</b> A flat weekly rate per product and warehouse: the average of the last ${S.forecastWeeks} clean weeks, times the demand setting above. Spike weeks are capped. A few months of history cannot show seasonality, so none is assumed. Weeks entered on the Sales history sheet count as soon as they are filled in.`,
     dropped.length ? `<b>Stockouts in the history.</b> ${esc(dropped.join(', '))}: recent zero-sales weeks with nothing on hand are treated as a stockout, and demand is taken from the weeks before.` : '',
     `<b>Timing.</b> Orders go out on Mondays. Goods can be sold from the first Monday on or after they land. Lead times hold exactly, as the workbook says to assume.`,
     `<b>Running out.</b> ${pct(r.read.waitPct)} of customers wait and are served when stock lands; ${pct(1 - r.read.waitPct)} are lost. No backorders are open today.`,
@@ -471,16 +472,42 @@ function renderNotes(r) {
 }
 
 // ── Inputs: the workbook's sheets, editable ───────────────────────────────────
+const SALES_SHEET = /^sales/i;
+const OPEN_WEEKS = 3;
+// Keeps three blank week-ending columns after the last week with any sales entered, so the coming weeks can be
+// filled in on the page. Headers copy the existing pattern ("wk_ending_2026-11-28" -> "wk_ending_2026-12-05").
+// Blank weeks are ignored by the planner until someone enters a number.
+function openSalesWeeks(sheets) {
+  const name = Object.keys(sheets).find((n) => SALES_SHEET.test(n.trim()));
+  const rows = name && sheets[name];
+  if (!rows || !rows.length) return;
+  const head = rows[0];
+  const dated = head.map((h, ci) => ({ ci, m: String(h == null ? '' : h).match(/(\d{4})-(\d{2})-(\d{2})/) })).filter((x) => x.m);
+  if (!dated.length) return;
+  const last = dated[dated.length - 1];
+  const filled = dated.filter((x) => rows.slice(1).some((r) => r[x.ci] != null && r[x.ci] !== ''));
+  const open = dated.length - 1 - dated.indexOf(filled[filled.length - 1] || dated[0]);
+  for (let k = 1; k <= OPEN_WEEKS - open; k++) {
+    const when = new Date(Date.UTC(+last.m[1], last.m[2] - 1, +last.m[3] + 7 * k)).toISOString().slice(0, 10);
+    head.push(String(head[last.ci]).replace(last.m[0], when));
+  }
+}
+
 function renderSheets() {
   const names = Object.keys(state.sheets);
   $('sheet-tabs').innerHTML = names.map((n) => `<button type="button" role="tab" aria-selected="${n === state.tab}" data-tab="${esc(n)}">${esc(n)}</button>`).join('');
   const rows = state.sheets[state.tab] || [];
   const width = Math.max(...rows.map((r) => r.length), 0);
-  $('sheet-table').innerHTML = rows.map((row, ri) => '<tr>' + Array.from({ length: width }, (_, ci) => {
+  const table = $('sheet-table');
+  table.innerHTML = rows.map((row, ri) => '<tr>' + Array.from({ length: width }, (_, ci) => {
     const v = row[ci] == null ? '' : row[ci];
     if (ri === 0) return `<th>${esc(v)}</th>`;
     return `<td${String(v).length > 28 ? ' class="wide"' : ''}><input value="${esc(v)}" data-r="${ri}" data-c="${ci}" aria-label="${esc(rows[0][ci])}, row ${ri + 1}"></td>`;
   }).join('') + '</tr>').join('');
+  // Sales history: Product and Warehouse stay in view while scrolling across the weeks.
+  const lock = SALES_SHEET.test(String(state.tab).trim());
+  table.classList.toggle('lock', lock);
+  if (lock && table.rows[0]) table.style.setProperty('--first-col', `${table.rows[0].cells[0].offsetWidth}px`);
 }
 $('sheet-tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.tab = b.dataset.tab; renderSheets(); } });
 $('sheet-table').addEventListener('change', (e) => {

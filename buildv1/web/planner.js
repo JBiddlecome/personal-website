@@ -175,9 +175,12 @@
       const p = text(col(r, /^product/));
       const w = findWh(col(r, /^warehouse/));
       if (!hasProduct(p) || !w) { problems.push(`${r._at}: unknown product or warehouse ("${p}", "${text(col(r, /^warehouse/))}").`); continue; }
-      history[`${p}|${w.name}`] = Object.keys(r).filter((k) => k !== '_at' && toDate(k) != null && /\d{4}-\d/.test(k))
-        .map((k) => ({ weekEnd: toDate(k), qty: need(r[k] == null ? 0 : r[k], 'weekly sales', r) }))
+      const weeks = Object.keys(r).filter((k) => k !== '_at' && toDate(k) != null && /\d{4}-\d/.test(k))
+        .map((k) => ({ weekEnd: toDate(k), raw: r[k] === '' ? null : r[k] }))
         .sort((x, y) => x.weekEnd - y.weekEnd);
+      // Blank weeks at the end are weeks not reported yet, so they are left out. A blank between reported weeks is 0.
+      while (weeks.length && weeks[weeks.length - 1].raw == null) weeks.pop();
+      history[`${p}|${w.name}`] = weeks.map((x) => ({ weekEnd: x.weekEnd, qty: need(x.raw == null ? 0 : x.raw, 'weekly sales', r) }));
     }
     for (const p of products) for (const w of warehouses) {
       const key = `${p.id}|${w.name}`;
@@ -195,7 +198,7 @@
   }
 
   // ── Forecast ────────────────────────────────────────────────────────────────
-  // Deliberately simple: 12 weeks of history cannot support seasonality, so the forecast is a flat weekly rate.
+  // Deliberately simple: a few months of history cannot support seasonality, so the forecast is a flat weekly rate.
   //   1. Zero-sales weeks at the end of the history while nothing is on hand are a stockout, not zero demand: dropped.
   //   2. Spike weeks (promotions) are capped at median + 3 robust deviations so one big week does not set the rate.
   //   3. Rate = average of the most recent clean weeks. Spread = their standard deviation (never below sqrt(rate)).
@@ -630,7 +633,7 @@
       products: D.products, warehouses: D.warehouses,
       vendors: D.vendors.map((v) => ({ id: v.id, origin: v.origin, leadDays: v.leadDays, container: v.container, minUnits: v.minUnits, mult: v.mult, prebuilt: v.prebuilt, supplies: v.supplies })),
       forecast: Object.fromEntries(Object.keys(F).map((k) => [k, { ...F[k], buffer: M.buf[k].units, fastestWeeks: M.buf[k].fastestWeeks, history: D.history[k].map((h) => h.qty), onHand: D.stock[k].onHand, incoming: D.stock[k].incoming, eta: D.stock[k].eta ? iso(D.stock[k].eta) : null }])),
-      historyWeeks: (Object.values(D.history)[0] || []).map((h) => iso(h.weekEnd)),
+      historyWeeks: Object.values(D.history).reduce((m, h) => (h.length > m.length ? h : m), []).map((h) => iso(h.weekEnd)),
       actions: actions.map((a) => ({
         id: a.id, kind: a.kind, vendor: a.vendor, origin: a.origin, from: a.from, to: a.to, week: a.week, containers: a.containers, lines: a.lines,
         orderDate: iso(a.money.orderDate), shipDate: iso(a.money.shipDate), arriveDate: iso(a.money.arriveDate), availWeek: a.money.availWeek,

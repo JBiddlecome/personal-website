@@ -202,3 +202,11 @@ body.login .error { color: var(--bad); }
   .timeline output { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .status.busy::before { animation: none; } }
+
+/* Sales history: Product and Warehouse columns stay put while the weeks scroll sideways */
+.sheet.lock tr > :nth-child(-n+2) { position: sticky; z-index: 1; background: var(--panel); }
+.sheet.lock tr > :nth-child(1) { left: 0; }
+.sheet.lock tr > :nth-child(2) { left: var(--first-col, 0); box-shadow: inset -1px 0 0 var(--line); }
+.sheet.lock td:nth-child(-n+2) input { font-weight: 600; }
+.sheet.lock td:nth-child(1) input { min-width: 48px; width: 56px; }
+.sheet.lock td:nth-child(2) input { min-width: 112px; width: 112px; }

@@ -58,6 +58,16 @@ const settings = process.argv[3] ? JSON.parse(process.argv[3]) : {};
     if (v.minUnits) assert.ok(a.lines.reduce((s, x) => s + x.qty, 0) >= v.minUnits, `${a.vendor} minimum order met`);
   }
   assert.ok(t.profit > r.baseline.profit, 'the plan beats doing nothing');
+  // Blank week columns added after the last reported week (the page adds three) must not change the forecast;
+  // a filled one must.
+  const salesName = Object.keys(sheets).find((n) => /^sales/i.test(n));
+  const withBlank = JSON.parse(JSON.stringify(sheets));
+  withBlank[salesName][0].push('wk_ending_2099-01-03');
+  const fBlank = Planner.forecast(Planner.parse(withBlank), Planner.DEFAULTS);
+  for (const [k, f] of Object.entries(Planner.forecast(Planner.parse(sheets), Planner.DEFAULTS))) assert.strictEqual(fBlank[k].level, f.level, `blank week leaves ${k} alone`);
+  withBlank[salesName][1].push(500);
+  const fFilled = Planner.forecast(Planner.parse(withBlank), Planner.DEFAULTS);
+  assert.ok(Object.keys(fFilled).some((k) => fFilled[k].level !== fBlank[k].level), 'a filled week moves the forecast');
   // Units are conserved: start + incoming + arrivals = sold + ending stock (transfers in transit at the end excluded).
   console.log('\nall checks passed');
 })().catch((err) => { console.error(err.problems ? err.message : err, err.log || ""); process.exit(1); });
