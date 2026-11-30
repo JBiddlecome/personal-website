@@ -222,3 +222,15 @@ body.login .error { color: var(--bad); }
 #map-svg .lane.dim { opacity: 0.08; }
 #map-svg .lane.focus { opacity: 1; stroke-width: 2.5; }
 @media (prefers-reduced-motion: reduce) { #map-svg .lane { transition: none; } }
+
+/* Settings */
+.settings { display: grid; gap: 14px; max-width: 760px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; }
+.settings .field { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(220px, 1.1fr); gap: 4px 20px; align-items: center; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.settings .field:last-child { border-bottom: 0; padding-bottom: 0; }
+.settings label { font-weight: 600; }
+.input-unit { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.input-unit input { width: 96px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; color: var(--ink); text-align: right; }
+.input-unit input:invalid { border-color: var(--bad); }
+.field-help { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: 14px; max-width: 70ch; }
+.settings-actions { display: flex; gap: 8px; margin-top: 14px; }
+@media (max-width: 720px) { .settings .field { grid-template-columns: 1fr; } }

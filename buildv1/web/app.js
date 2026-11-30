@@ -52,6 +52,7 @@ function loadBytes(buffer, name) {
   openSalesWeeks(state.sheets);
   state.name = name;
   state.edited = false;
+  state.loaded = JSON.parse(JSON.stringify(state.sheets)); // as read, for "Undo changes on this page" in Settings
   state.tab = state.tab && state.sheets[state.tab] ? state.tab : Object.keys(state.sheets)[0];
   $('empty').hidden = true;
   showSource();
@@ -595,9 +596,63 @@ function showView() {
 window.addEventListener('hashchange', showView);
 showView();
 
+// ── Settings: a form over rows of the Assumptions sheet ───────────────────────
+// Each field rewrites its row's value as a sentence in the workbook's own wording, which the planner then parses
+// (planner.js, parse). So the Assumptions sheet, the download and the saved workbook all stay in step.
+const ASSUMPTIONS = /^assum/i;
+const SETTINGS = [
+  { id: 'set-fx', label: 'Exchange rate', row: /exchange/, read: (r) => r.read.fx, write: (v) => `1 USD = ${v} CAD` },
+  { id: 'set-wait', label: 'Stockout rule', row: /stockout/, read: (r) => r.read.waitPct * 100,
+    write: (v) => `If a product is out of stock: ${v}% of customers wait for it; ${+(100 - v).toFixed(1)}% cancel (lost sale)` },
+  { id: 'set-deposit', label: 'Deposit terms (V1 and V2)', row: /deposit/, read: (r) => r.read.depositPct * 100,
+    write: (v) => `${v}% at order; ${+(100 - v).toFixed(1)}% when the container ships` },
+  { id: 'set-hold', label: 'Holding cost', row: /holding/, read: (r) => r.read.holdPctMonth * 100,
+    write: (v) => `${v}% of unit cost per month for stock sitting in a warehouse` },
+  { id: 'set-cash', label: 'Cost of cash', row: /cost of cash/, read: (r) => r.read.cashPctMonth * 100,
+    write: (v) => `${v}% per month on money paid before goods arrive (deposits)` },
+];
+const assumptionRows = (sheets) => sheets[Object.keys(sheets).find((n) => ASSUMPTIONS.test(n.trim()))];
+
+function renderSettings(r) {
+  for (const f of SETTINGS) {
+    const input = $(f.id);
+    if (document.activeElement !== input) input.value = +f.read(r).toFixed(4);
+  }
+  $('set-wait-help').textContent = `They are served when stock lands. The other ${+(100 - r.read.waitPct * 100).toFixed(1)}% cancel and the sale is lost.`;
+  $('set-deposit-help').textContent = `The other ${+(100 - r.read.depositPct * 100).toFixed(1)}% is paid when the container ships. Money paid before goods land is charged at the cost of cash below.`;
+}
+$('settings-form').addEventListener('change', (e) => {
+  const f = SETTINGS.find((x) => x.id === e.target.id);
+  const rows = state.sheets && assumptionRows(state.sheets);
+  if (!f || !rows) return;
+  if (!e.target.checkValidity() || e.target.value === '') { e.target.reportValidity(); return; }
+  const value = +Number(e.target.value).toFixed(4);
+  const row = rows.find((x, i) => i > 0 && f.row.test(String(x[0] == null ? '' : x[0]).toLowerCase()));
+  if (row) row[1] = f.write(value); else rows.push([f.label, f.write(value)]);
+  state.edited = true;
+  stopWatching();
+  showSource();
+  renderSheets();
+  clearTimeout(state.timer);
+  state.timer = setTimeout(run, 300);
+});
+$('settings-reset').addEventListener('click', () => {
+  const now = state.sheets && assumptionRows(state.sheets);
+  const was = state.loaded && assumptionRows(state.loaded);
+  if (!now || !was) return;
+  now.splice(0, now.length, ...JSON.parse(JSON.stringify(was)));
+  if ($('settings-form').contains(document.activeElement)) document.activeElement.blur(); // so every field refreshes
+  for (const f of SETTINGS) $(f.id).value = ''; // clears any rejected entry until the re-run fills it
+  showSource();
+  renderSheets();
+  run();
+});
+$('settings-save').addEventListener('click', () => $('save-btn').click());
+
 function render() {
   const r = state.result;
   $('report').hidden = false;
+  renderSettings(r);
   $('side').hidden = false;
   renderLead(r);
   $('rolled-note').hidden = !r.rolled;

@@ -30,6 +30,7 @@
     <a href="#buying-plan">Buying plan<small>Summary, this week, week by week</small></a>
     <a href="#warehouses">Warehouse space<small>Space and stock by product</small></a>
     <a href="#risks">Assumptions and risks<small>And where a person decides</small></a>
+    <a href="#settings">Settings<small>Exchange rate, stockouts, deposits</small></a>
   </nav>
 
   <main id="main">
@@ -140,6 +141,45 @@
         <section id="notes">
           <h2>Assumptions, risks and where a person decides</h2>
           <div class="notes" id="notes-body"></div>
+        </section>
+      </div>
+
+      <!-- Settings: the money and customer rules from the Assumptions sheet -->
+      <div class="view" id="settings" hidden>
+        <section>
+          <h2>Settings</h2>
+          <p class="section-note">These are the rules on the workbook's Assumptions sheet. Change one and the plan re-runs. Changes stay in this browser tab until you save them.</p>
+          <form class="settings" id="settings-form" novalidate>
+            <div class="field">
+              <label for="set-fx">Exchange rate</label>
+              <div class="input-unit"><span>1 USD =</span><input type="number" id="set-fx" name="fx" min="0.5" max="3" step="0.01" required><span>CAD</span></div>
+              <p class="field-help">Converts the Canadian prices for Mississauga and Calgary into US dollars, so every warehouse is compared in one currency.</p>
+            </div>
+            <div class="field">
+              <label for="set-wait">Customers who wait when a product is out of stock</label>
+              <div class="input-unit"><input type="number" id="set-wait" name="wait" min="0" max="100" step="1" required><span>%</span></div>
+              <p class="field-help" id="set-wait-help">They are served when stock lands. The rest cancel and the sale is lost.</p>
+            </div>
+            <div class="field">
+              <label for="set-deposit">Deposit when a container is ordered</label>
+              <div class="input-unit"><input type="number" id="set-deposit" name="deposit" min="0" max="100" step="1" required><span>%</span></div>
+              <p class="field-help" id="set-deposit-help">The balance is paid when the container ships. Money paid before goods land is charged at the cost of cash below.</p>
+            </div>
+            <div class="field">
+              <label for="set-hold">Holding cost</label>
+              <div class="input-unit"><input type="number" id="set-hold" name="hold" min="0" max="20" step="0.1" required><span>% of unit cost a month</span></div>
+              <p class="field-help">Rent, insurance and handling for stock sitting in a warehouse.</p>
+            </div>
+            <div class="field">
+              <label for="set-cash">Cost of cash</label>
+              <div class="input-unit"><input type="number" id="set-cash" name="cash" min="0" max="20" step="0.1" required><span>% a month</span></div>
+              <p class="field-help">What it costs to have money tied up in deposits and balances before the goods arrive.</p>
+            </div>
+          </form>
+          <div class="settings-actions">
+            <button type="button" id="settings-reset">Undo settings changes</button>
+            <button type="button" id="settings-save">Save as the page's workbook</button>
+          </div>
         </section>
       </div>
     </div>
