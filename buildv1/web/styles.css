@@ -234,3 +234,11 @@ body.login .error { color: var(--bad); }
 .field-help { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: 14px; max-width: 70ch; }
 .settings-actions { display: flex; gap: 8px; margin-top: 14px; }
 @media (max-width: 720px) { .settings .field { grid-template-columns: 1fr; } }
+#method { margin-top: 40px; }
+.method { max-width: 900px; }
+.method h3 { font: 700 18px var(--display); margin: 26px 0 6px; }
+.method p, .method li { max-width: 78ch; }
+.method ul { padding-left: 18px; }
+.method li { margin-bottom: 6px; }
+.method .formula { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 8px 0; font: 14px/1.6 ui-monospace, Consolas, monospace; overflow-x: auto; white-space: pre-wrap; }
+.method .table-wrap { margin: 8px 0; }

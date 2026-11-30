@@ -520,6 +520,110 @@ function renderNotes(r) {
   ])}</div>`;
 }
 
+// ── How the plan is calculated (Settings) ─────────────────────────────────────
+// Mirrors planner.js step by step. If a formula changes there, change its sentence here.
+function renderMethod(r) {
+  const S = r.settings;
+  const R = r.read;
+  const usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (x, d = 1) => `${+(x * 100).toFixed(d)}%`;
+  const f2 = (n) => +n.toFixed(2);
+  const holdWeek = R.holdPctMonth * 12 / 52;
+  const pbv = r.vendors.find((v) => v.prebuilt);
+  const transit = S.transitDays || (pbv ? pbv.leadDays : 45);
+
+  // Worked forecast example: the busiest product and warehouse.
+  const [key, f] = Object.entries(r.forecast).sort((a, b) => b[1].weekly - a[1].weekly)[0];
+  const clean = f.history.slice(0, f.history.length - f.censoredWeeks);
+  const recent = clean.map((v) => Math.min(v, f.cap)).slice(-S.forecastWeeks);
+  const [kp, kw] = key.split('|');
+
+  // Landed cost of one unit on every supplier lane.
+  const vendor = (id) => r.vendors.find((v) => v.id === id);
+  const laneRows = r.lanes.flatMap((l) => l.products.map((id) => {
+    const p = product(r, id);
+    const v = vendor(l.vendor);
+    const unit = p.cost * v.mult;
+    const freight = l.per === 'pallet' ? l.cost / p.perPallet : l.per === 'cuft' ? l.cost * p.cube : l.per === 'container' ? l.cost / Math.floor(v.container / p.cube) : 0;
+    const basis = l.per === 'container' ? `${money(l.cost)} a container` : l.per === 'pallet' ? `${money(l.cost)} a pallet of ${p.perPallet}` : l.per === 'cuft' ? `${usd(l.cost)} a cu ft` : 'Free delivery';
+    return `<tr><td>${esc(l.vendor)}</td><td>${esc(l.to)}</td><td>${esc(id)}</td><td class="num">${l.leadDays} d (${l.leadWeeks} wk)</td>`
+      + `<td class="num">${usd(unit)}${v.mult !== 1 ? ` <span class="muted">(${f2(v.mult)}×)</span>` : ''}</td><td class="num">${l.cashShare ? usd(unit * l.cashShare) : ''}</td>`
+      + `<td class="num">${freight ? usd(freight) : ''}</td><td>${basis}</td><td class="num"><b>${usd(unit * (1 + l.cashShare) + freight)}</b></td></tr>`;
+  })).join('');
+  const sample = r.lanes.find((l) => l.cashShare) || null;
+
+  $('method-body').innerHTML = `
+    <h3>1. What is read from the workbook</h3>
+    <ul>
+      <li><b>Products:</b> unit cost (the container price), cube, units per pallet, and the USD and CAD selling prices.</li>
+      <li><b>Warehouses:</b> usable cubic feet and the currency each one sells in.</li>
+      <li><b>Vendors:</b> lead time, minimum (a container size in cu ft or a unit count), and the price rule. "1.5× container cost" multiplies the unit cost; "1.1× V4 price" multiplies V4's multiplier.</li>
+      <li><b>Freight:</b> each route's cost per container, per pallet or per cu ft, and any transit days on top of the vendor's lead time. Warehouse-to-warehouse routes become transfers.</li>
+      <li><b>Inventory:</b> stock on hand at the count date ("Today"), plus anything already on its way and when it lands.</li>
+      <li><b>Sales history:</b> units sold per product, warehouse and week.</li>
+      <li><b>Assumptions:</b> today's date, the ${r.weeks}-week horizon and the five settings above: 1 USD = ${R.fx} CAD, ${pct(R.waitPct, 0)} of customers wait, ${pct(R.depositPct, 0)} deposit, holding ${pct(R.holdPctMonth)} a month, cost of cash ${pct(R.cashPctMonth)} a month.</li>
+    </ul>
+
+    <h3>2. Weekly demand forecast</h3>
+    <p>One flat weekly rate for each product at each warehouse. A few months of history cannot show seasonality, so none is assumed.</p>
+    <ul>
+      <li><b>Stockouts removed.</b> Zero-sales weeks at the end of the history while nothing is on hand are a stockout, not zero demand, so they are dropped (not for slow sellers, whose median is under 2 a week; their zeros are real).</li>
+      <li><b>Spikes capped.</b> A promotion week is capped so one big week does not set the rate.</li>
+      <li><b>Rate and spread.</b> The average and standard deviation of the last ${S.forecastWeeks} clean weeks.</li>
+    </ul>
+    <code class="formula">cap          = median + 3 × max(1.4826 × median absolute deviation, √median, 1)
+weekly rate  = average of the last ${S.forecastWeeks} weeks (each capped) × demand setting (now ${S.demandMult}×)
+weekly swing = max(standard deviation of those weeks, √weekly rate)</code>
+    <p><b>Example, ${esc(kp)} at ${esc(kw)}:</b> ${f.censoredWeeks ? `${f.censoredWeeks} stockout week${f.censoredWeeks > 1 ? 's' : ''} dropped. ` : ''}cap ${f2(f.cap)}${f.spikeWeeks ? ` (${f.spikeWeeks} week${f.spikeWeeks > 1 ? 's' : ''} cut down)` : ''}. Last ${recent.length} weeks used: ${recent.map(f2).join(', ')}. Rate ${f2(f.level)}${S.demandMult !== 1 ? ` × ${S.demandMult} = ${f2(f.weekly)}` : ''} a week, swing ${f2(f.sigma)}. The trend line is ${f.trendPctPerWeek >= 0 ? '+' : ''}${pct(f.trendPctPerWeek)} a week; it is shown as a flag only and does not change the rate. Every product's numbers are under Warehouses, Stock and forecast.</p>
+
+    <h3>3. Safety buffer</h3>
+    <code class="formula">buffer = ${S.serviceZ} × weekly swing × √(weeks to the fastest resupply + 1)</code>
+    <p>${S.serviceZ} is the "Safety buffer" choice on the Buying plan page. ${S.serviceZ ? `For the example: ${S.serviceZ} × ${f2(f.sigma)} × √(${f.fastestWeeks} + 1) = <b>${int(f.buffer)} units</b>.` : 'It is switched off now.'} The buffer is a target, not a hard floor: every unit-week under it is charged ${pct(S.bufferPenalty, 0)} of that unit's margin, so the plan dips into it only when holding it would cost more than it protects.</p>
+
+    <h3>4. Lead time and when stock can be sold</h3>
+    <code class="formula">lead time  = vendor lead days + freight transit days${pbv ? ` + pre-built ready days (now ${S.pbReadyDays})` : ''}
+lead weeks = lead days ÷ 7, rounded up</code>
+    <p>Orders are placed on Mondays. Goods that land on a day can be sold from the first Monday on or after it. The ocean leg used for the container balance is ${transit} days.</p>
+
+    <h3>5. What one unit costs, landed</h3>
+    <code class="formula">unit cost     = Products unit cost × vendor price multiplier
+cost of cash  = unit cost × ${pct(R.cashPctMonth)} ÷ 30 × (${pct(R.depositPct, 0)} × lead days + ${pct(1 - R.depositPct, 0)} × min(${transit}, lead days))   containers only
+freight/unit  = container cost ÷ units in the container,  pallet cost ÷ units per pallet,  or cu ft rate × cube
+landed cost   = unit cost + cost of cash + freight/unit</code>
+    <p>The deposit is out of pocket from the order until the goods land; the balance from shipping until they land. Suppliers without deposit terms are paid on delivery, so they carry no cash charge.${sample ? ` On ${esc(sample.vendor)} to ${esc(sample.to)} (${sample.leadDays} days) the cash charge is ${pct(sample.cashShare, 2)} of the goods.` : ''} Container freight below assumes a container full of that one product; the plan pays per container actually shipped.</p>
+    <div class="table-wrap"><table class="moving"><thead><tr><th>Supplier</th><th>To</th><th>Product</th><th class="num">Lead time</th><th class="num">Unit cost</th><th class="num">Cash</th><th class="num">Freight/unit</th><th>Freight basis</th><th class="num">Landed</th></tr></thead><tbody>${laneRows}</tbody></table></div>
+    <p>Transfers between warehouses: ${r.transfers.length ? r.transfers.map((k) => `${esc(k.from)} to ${esc(k.to)}, ${money(k.perPallet)} a pallet, ${k.days} days`).join('; ') : 'none in the Freight sheet'}.</p>
+
+    <h3>6. Selling price, holding and space</h3>
+    <code class="formula">price in USD   = USD price, or CAD price ÷ ${R.fx} at Canadian warehouses
+holding cost   = unit cost × ${pct(R.holdPctMonth)} × 12 ÷ 52 = ${pct(holdWeek, 3)} of unit cost a week, on stock left at week end
+space used     = Σ units × cube, checked just after arrivals each week against usable cu ft</code>
+    <p>Space is a soft limit: going over is charged $100 per cu ft per week, so a bad starting position still gets a plan, with a warning on the page.</p>
+
+    <h3>7. Choosing the orders (the optimizer)</h3>
+    <p>A linear program, solved in the browser with the HiGHS solver, picks every order and transfer for the ${r.weeks} weeks (plus ${S.tailWeeks} more weeks after, so late orders still have demand to serve). It maximises:</p>
+    <code class="formula">sales − landed cost of goods ordered − holding − buffer shortfall charge − space overflow charge + stock left at the end, valued at cost</code>
+    <p>Subject to, for every product, warehouse and week:</p>
+    <ul>
+      <li><b>Stock balance:</b> end stock = start + arrivals − transfers out − sold − backorders shipped.</li>
+      <li><b>Running out:</b> sales can't exceed the forecast. Of unmet demand, ${pct(R.waitPct, 0)} becomes a backorder served when stock lands; the rest is lost.</li>
+      <li><b>Containers:</b> whole containers only, each loaded to at least ${pct(S.minFill, 0)} of its cube with whole units. A vendor's products can share one.</li>
+      <li><b>Minimums:</b> an order on a minimum-quantity lane is either zero or at least the minimum.</li>
+      <li><b>Pallets:</b> LTL and transfers move in full pallets of one product.</li>
+    </ul>
+    <p>Whole containers make an exact search too slow for a browser, so the plan is built the way a buyer would, one week at a time: solve with everything fractional (an upper limit no real plan can beat), then for each lane that wants part of a container this week, compare "commit to a whole container now" with "rest that lane for ${S.skipWeeks} weeks" and keep whichever earns more over the whole horizon. Round pallets, lock the week, move on. This plan used ${r.solver.solves} solves and sits within ${(100 * (1 - r.solver.objective / r.solver.bound)).toFixed(1)}% of the upper limit.</p>
+
+    <h3>8. Checking the plan: the week-by-week replay</h3>
+    <p>The optimizer's answer is not shown directly. The chosen orders are replayed one week at a time with plain arithmetic, and every number on this page comes from that replay:</p>
+    <code class="formula">each week: add arrivals → move transfers → ship backorders first → sell up to the forecast
+           unmet × ${pct(R.waitPct, 0)} → backorder,  unmet × ${pct(1 - R.waitPct, 0)} → lost sale
+profit   = sales − cost of goods sold (at container cost) − freight − supplier premiums − holding − cost of cash</code>
+    <p>Freight, premiums and cost of cash are booked in the week the goods land. The "doing nothing" comparison on the Buying plan page is the same replay with no orders.</p>
+
+    <h3>9. Rolling forward each week</h3>
+    <p>The Inventory sheet is a stock count on "Today". When sales are entered for weeks after it, the planner rebuilds the plan as it stood on Today, assumes those weeks' orders were placed as planned, replays them against the sales actually entered, and starts the new ${r.weeks}-week plan from the stock, backorders and shipments that leaves. After a real stock count, update Inventory and Today and the roll starts again.</p>`;
+}
+
 // ── Inputs: the workbook's sheets, editable ───────────────────────────────────
 const SALES_SHEET = /^sales/i;
 const OPEN_WEEKS = 3;
@@ -663,6 +767,7 @@ function render() {
   renderSpace(r);
   renderStock(r);
   renderNotes(r);
+  renderMethod(r);
 }
 (async () => {
   setStatus('Loading', true);
