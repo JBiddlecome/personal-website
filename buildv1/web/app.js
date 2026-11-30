@@ -13,7 +13,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // Categorical order from a palette checked for color-blind separation; assigned by vendor position, never re-used.
 const PALETTE = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 
-const state = { sheets: null, name: '', edited: false, settings: {}, result: null, hidden: new Set(), tab: null, day: 0, playing: false, runId: 0, watch: null, timer: null };
+const state = { sheets: null, name: '', edited: false, settings: {}, result: null, hidden: new Set(), openWeeks: new Set(), tab: null, day: 0, playing: false, runId: 0, watch: null, timer: null };
 const worker = new Worker('/buildv1/worker.js');
 
 // ── Loading and running ───────────────────────────────────────────────────────
@@ -169,19 +169,34 @@ function renderPlan(r) {
   $('filters').innerHTML = vendors.map((v) => toggle(`v:${v}`, chip(r, { kind: v === 'Transfer' ? 'transfer' : 'order', vendor: v }))).join('')
     + '<span class="gap"></span>' + places.map((p) => toggle(`w:${p}`, `to ${esc(p)}`)).join('');
   const shown = r.actions.filter((a) => !state.hidden.has(`v:${a.vendor}`) && !state.hidden.has(`w:${a.to}`));
-  let html = '<thead><tr><th>Supplier</th><th>Route</th><th>What</th><th>Load</th><th>Lands</th><th class="num">Goods</th><th class="num">Freight</th><th>Why</th></tr></thead><tbody>';
+  let html = '<thead><tr><th>Supplier</th><th>Route</th><th>What</th><th>Load</th><th>Lands</th><th class="num">Goods</th><th class="num">Freight</th><th>Why</th></tr></thead>';
+  // One tbody per week. Weeks start collapsed; the header row is a button that opens them.
   for (let week = 1; week <= r.weeks; week++) {
     const acts = shown.filter((a) => a.week === week);
     if (!acts.length) continue;
-    html += `<tr class="week"><td colspan="8">Week ${week}: order by ${day(r.weekStarts[week - 1], true)}<span>${acts.length} line${acts.length > 1 ? 's' : ''}, ${money(sum(acts.map((a) => a.goods + a.freight)))}</span></td></tr>`;
+    const open = state.openWeeks.has(week);
+    const who = [...new Set(acts.map((a) => a.vendor))].map((v) => chip(r, { kind: v === 'Transfer' ? 'transfer' : 'order', vendor: v })).join('');
+    html += `<tbody><tr class="week"><td colspan="8"><button type="button" class="week-toggle" data-week="${week}" aria-expanded="${open}">`
+      + `<span class="week-name">Week ${week}: order by ${day(r.weekStarts[week - 1], true)}</span>`
+      + `<span class="week-sum">${acts.length} line${acts.length > 1 ? 's' : ''}, ${money(sum(acts.map((a) => a.goods + a.freight)))}</span><span class="week-who">${who}</span></button></td></tr>`;
     for (const a of acts) {
       const later = Date.parse(a.arriveDate) >= Date.parse(r.today) + r.weeks * 7 * DAY;
-      html += `<tr><td>${chip(r, a)}</td><td>${esc(a.kind === 'transfer' ? a.from : a.origin.replace(/\s*\(.*\)/, ''))} <span class="muted">to</span> ${esc(a.to)}</td><td class="what">${lines(r, a)}</td>`
+      html += `<tr${open ? '' : ' hidden'}><td>${chip(r, a)}</td><td>${esc(a.kind === 'transfer' ? a.from : a.origin.replace(/\s*\(.*\)/, ''))} <span class="muted">to</span> ${esc(a.to)}</td><td class="what">${lines(r, a)}</td>`
         + `<td>${loadText(a)}</td><td${later ? ' class="later"' : ''}>${day(a.arriveDate)}</td><td class="num">${a.goods ? money(a.goods) : ''}</td><td class="num">${a.freight ? money(a.freight) : 'Free'}</td><td class="why">${esc(why(r, a))}</td></tr>`;
     }
+    html += '</tbody>';
   }
-  $('plan-table').innerHTML = html + '</tbody>';
+  $('plan-table').innerHTML = html;
 }
+$('plan-table').addEventListener('click', (e) => {
+  const b = e.target.closest('.week-toggle');
+  if (!b) return;
+  const week = Number(b.dataset.week);
+  const open = !state.openWeeks.has(week);
+  if (open) state.openWeeks.add(week); else state.openWeeks.delete(week);
+  b.setAttribute('aria-expanded', open);
+  b.closest('tbody').querySelectorAll('tr:not(.week)').forEach((tr) => { tr.hidden = !open; });
+});
 $('filters').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -481,9 +496,23 @@ $('save-btn').addEventListener('click', async () => {
 });
 
 // ── Draw everything, and start ────────────────────────────────────────────────
+// The left menu: the URL hash names a view, or any section inside one (#inputs opens Overview at the inputs).
+function showView() {
+  const target = document.getElementById(location.hash.slice(1));
+  const view = (target && target.closest('.view')) || $('overview');
+  document.querySelectorAll('.view').forEach((v) => { v.hidden = v !== view; });
+  document.querySelectorAll('.side a').forEach((a) => {
+    if (a.getAttribute('href') === `#${view.id}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  if (target && target !== view) target.scrollIntoView(); else window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', showView);
+showView();
+
 function render() {
   const r = state.result;
   $('report').hidden = false;
+  $('side').hidden = false;
   renderLead(r);
   renderNow(r);
   renderPlan(r);
