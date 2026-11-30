@@ -493,28 +493,28 @@ function renderNotes(r) {
   const tight = r.warehouses.map((w) => ({ w, share: Math.max(...r.space[w.name]) / w.cap })).sort((x, y) => y.share - x.share)[0];
   const list = (items) => `<ul>${items.filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul>`;
   $('notes-body').innerHTML = `<div><h3>Assumptions the plan rests on</h3>${list([
-    `<b>Forecast.</b> A flat weekly rate per product and warehouse: the average of the last ${S.forecastWeeks} clean weeks, times the demand setting above. Spike weeks are capped. A few months of history cannot show seasonality, so none is assumed. Weeks entered on the Sales history sheet count as soon as they are filled in.`,
+    `<b>Forecast.</b> A flat weekly rate per product and warehouse: <mark>the average of the last ${S.forecastWeeks} clean weeks. Spike weeks are capped.</mark> A few months of history cannot show seasonality, so none is assumed. Weeks entered on the Sales history sheet count as soon as they are filled in.`,
     dropped.length ? `<b>Stockouts in the history.</b> ${esc(dropped.join(', '))}: recent zero-sales weeks with nothing on hand are treated as a stockout, and demand is taken from the weeks before.` : '',
     `<b>Timing.</b> Orders go out on Mondays. Goods can be sold from the first Monday on or after they land. Lead times hold exactly, as the workbook says to assume.`,
     `<b>Running out.</b> ${pct(r.read.waitPct)} of customers wait and are served when stock lands; ${pct(1 - r.read.waitPct)} are lost. ${r.rolled && r.rolled.backlog >= 0.5 ? `${int(r.rolled.backlog)} units are on backorder from the weeks rolled forward and are served first.` : 'No backorders are open at the start.'}`,
     r.rolled ? `<b>Rolled forward.</b> ${esc(rolledText(r))} Stock on hand and shipments still on their way come from that replay, not straight from the Inventory sheet.` : '',
-    `<b>Containers.</b> Whole containers only, each loaded to at least ${pct(S.minFill)} of ${int(container.container)} cu ft. A vendor's products can share a container.`,
+    `<b>Containers.</b> <mark>Whole containers only, each loaded to at least ${pct(S.minFill)}</mark> of ${int(container.container)} cu ft. A vendor's products can share a container.`,
     pb ? `<b>Pre-built containers.</b> ${S.pbReadyDays ? `Can be called off ${S.pbReadyDays} days after the deposit` : 'Can be called off as soon as the deposit is paid'}, and land ${pb.leadDays} days later. ${pct(r.read.depositPct)} is paid at the deposit and the rest when it ships.` : '',
     `<b>Pallets and minimums.</b> LTL and transfers move in full pallets of one product. Transfers run only on the lanes in the Freight sheet. Each order minimum applies per order to one warehouse. Suppliers without deposit terms are paid on delivery.`,
     `<b>Safety buffer.</b> ${S.serviceZ ? `${S.serviceZ} × the weekly swing in sales × √(weeks to the fastest resupply + 1). The plan may dip into it when holding it would cost more than it protects.` : 'Switched off above.'}`,
     `<b>Profit.</b> Sales, less goods at container cost, freight, supplier premiums, holding and cost of cash. Costs are booked when goods land. CAD prices convert at ${r.read.fx} per USD.`,
   ])}</div><div><h3>Risks</h3>${list([
-    pb ? `<b>The pre-built terms decide the plan.</b> As written, pre-built is both faster and cheaper to finance than ordering now, so every Vietnam container goes that way. If a pre-build needs build time first, switch "Pre-built containers ready" above: the plan then leans on the local backup for months and profit falls.` : '',
-    `<b>The forecast is the weakest input.</b> The history includes Black Friday and covers no winter or spring. Boxing week and any promotion are not in it. Use the demand setting to see what a miss costs.`,
+    pb ? `<b>The pre-built terms decide the plan.</b> As written, <mark>pre-built is both faster and cheaper to finance than ordering now, so every Vietnam container goes that way</mark>. If a pre-build needs build time first, switch "Pre-built containers ready" above: the plan then leans on the local backup for months and profit falls.` : '',
+    `<b>The forecast is the weakest input.</b> The history includes Black Friday and covers no winter or spring. Boxing week and <mark>any promotion are not in it</mark>. Use the demand setting to see what a miss costs.`,
     `<b>No delays are modelled.</b> The buffer covers swings in demand only. A late container becomes local buying at 1.5× or lost sales.`,
     slow ? `<b>Slow sellers in full containers.</b> One container of ${esc(slow.p.id)} is about ${Math.round(slow.weeks)} weeks of sales across all three warehouses. It is still the cheaper buy on these numbers, but it ties up cash and space for that long.` : '',
-    tight ? `<b>${esc(tight.w.name)} space.</b> It peaks at ${pct(tight.share)} full. One container is most of that warehouse, so a slow month before it lands means overflow.` : '',
+    tight ? `<b>${esc(tight.w.name)} space.</b> It peaks at ${pct(tight.share)} full. <mark>One container is most of that warehouse</mark>, so a slow month before it lands means overflow.` : '',
     `<b>The plan is very good, not proven best.</b> It is within ${(100 * (1 - r.solver.objective / r.solver.bound)).toFixed(1)}% of an upper limit that ignores whole containers and pallets, so little is left on the table.`,
   ])}</div><div><h3>Where a person should decide</h3>${list([
-    `<b>This week's orders.</b> Only the first weeks are firm. Re-run every Monday with fresh stock and sales; later weeks will move.`,
+    `<b>This week's orders.</b> Only the first weeks are firm. <mark>Re-run every Monday with fresh stock and sales</mark>; later weeks will move.`,
     dropped.length ? `<b>Is the stockout real demand?</b> Confirm ${esc(dropped.join(', '))} still sells at the old rate, and load any open backorders.` : '',
     avgContainer ? `<b>How much insurance to hold in Vietnam.</b> The plan orders only what the forecast needs. Keeping one spare pre-built container on deposit costs about ${money(avgContainer * r.read.depositPct * r.read.cashPctMonth)} a month and turns a forecast miss into a ${pb ? pb.leadDays : 45}-day fix instead of local buying.` : '',
-    `<b>Promotions and seasonality.</b> Someone who knows the calendar should set the demand level, or add expected weeks to the Sales history sheet.`,
+    `<b>Promotions and seasonality.</b> <mark>Someone who knows the calendar should set the demand level</mark>, or add expected weeks to the Sales history sheet.`,
     r.totals.unitsLost >= 1 ? `<b>The sales that will be lost.</b> ${int(r.totals.unitsLost)} units cannot be covered by any supplier in time. Decide whether to substitute, hold back marketing, or expedite outside these vendors.` : '',
     `<b>Year-long buys.</b> Any single order that covers more than a few months of sales deserves a second look before the deposit goes out.`,
   ])}</div>`;
