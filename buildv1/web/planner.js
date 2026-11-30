@@ -168,20 +168,25 @@
       const incoming = need(col(r, /incoming_qty|incoming qty/) || 0, 'incoming quantity', r);
       const eta = toDate(col(r, /eta/));
       if (incoming > 0 && eta == null) problems.push(`${r._at}: ${incoming} units incoming but no arrival date.`);
-      stock[`${p}|${w.name}`] = { onHand: need(col(r, /on_hand|on hand/), 'on hand', r), incoming, eta, from: text(col(r, /incoming_from|incoming from/)) };
+      stock[`${p}|${w.name}`] = { onHand: need(col(r, /on_hand|on hand/), 'on hand', r), backlog: 0, inbound: incoming > 0 ? [{ qty: incoming, eta, from: text(col(r, /incoming_from|incoming from/)) }] : [] };
     }
     const history = {};
+    const salesRows = [];
     for (const r of rows(/^sales/i, 'Sales history')) {
       const p = text(col(r, /^product/));
       const w = findWh(col(r, /^warehouse/));
       if (!hasProduct(p) || !w) { problems.push(`${r._at}: unknown product or warehouse ("${p}", "${text(col(r, /^warehouse/))}").`); continue; }
-      history[`${p}|${w.name}`] = Object.keys(r).filter((k) => k !== '_at' && toDate(k) != null && /\d{4}-\d/.test(k))
-        .map((k) => ({ weekEnd: toDate(k), qty: need(r[k] == null ? 0 : r[k], 'weekly sales', r) }))
+      const weeks = Object.keys(r).filter((k) => k !== '_at' && toDate(k) != null && /\d{4}-\d/.test(k))
+        .map((k) => ({ weekEnd: toDate(k), raw: r[k] === '' ? null : r[k] }))
         .sort((x, y) => x.weekEnd - y.weekEnd);
+      salesRows.push({ key: `${p}|${w.name}`, r, weeks });
     }
+    // A week counts once any row has a number in it, and its blanks are 0. Blank weeks after that are not reported yet.
+    const reported = Math.max(0, ...salesRows.map(({ weeks }) => { let n = weeks.length; while (n && weeks[n - 1].raw == null) n--; return n; }));
+    for (const { key, r, weeks } of salesRows) history[key] = weeks.slice(0, reported).map((x) => ({ weekEnd: x.weekEnd, qty: need(x.raw == null ? 0 : x.raw, 'weekly sales', r) }));
     for (const p of products) for (const w of warehouses) {
       const key = `${p.id}|${w.name}`;
-      if (!stock[key]) stock[key] = { onHand: 0, incoming: 0, eta: null, from: '' };
+      if (!stock[key]) stock[key] = { onHand: 0, backlog: 0, inbound: [] };
       if (!history[key]) history[key] = [];
     }
     if (!products.length || !warehouses.length || !vendors.length) problems.push('The workbook needs at least one product, warehouse and vendor.');
@@ -195,7 +200,7 @@
   }
 
   // ── Forecast ────────────────────────────────────────────────────────────────
-  // Deliberately simple: 12 weeks of history cannot support seasonality, so the forecast is a flat weekly rate.
+  // Deliberately simple: a few months of history cannot support seasonality, so the forecast is a flat weekly rate.
   //   1. Zero-sales weeks at the end of the history while nothing is on hand are a stockout, not zero demand: dropped.
   //   2. Spike weeks (promotions) are capped at median + 3 robust deviations so one big week does not set the rate.
   //   3. Rate = average of the most recent clean weeks. Spread = their standard deviation (never below sqrt(rate)).
@@ -355,12 +360,12 @@
           const id = `${pi(p)}_${wi}`;
           const st = D.stock[key];
           const demand = F[key].weekly;
-          const arriving = st.incoming && availWeek((st.eta - D.today) / DAY) === t ? st.incoming : 0;
+          const arriving = sum(st.inbound.filter((x) => availWeek((x.eta - D.today) / DAY) === t).map((x) => x.qty));
           const I = `I_${id}_${t}`, Fv = `F_${id}_${t}`, G = `G_${id}_${t}`, B = `B_${id}_${t}`, Sv = `S_${id}_${t}`;
           // stock: end = start + arrivals - transfers out - sold from stock - backorders shipped
           con([[1, I], ...(t > 1 ? [[-1, `I_${id}_${t - 1}`]] : []), ...flowAt(p.id, w.name, t), [1, Fv], [1, G]], '=', arriving + (t === 1 ? st.onHand : 0));
           // backorders: the share of unmet demand that waits, less what has been shipped
-          con([[1, B], ...(t > 1 ? [[-1, `B_${id}_${t - 1}`]] : []), [D.waitPct, Fv], [1, G]], '=', D.waitPct * demand);
+          con([[1, B], ...(t > 1 ? [[-1, `B_${id}_${t - 1}`]] : []), [D.waitPct, Fv], [1, G]], '=', D.waitPct * demand + (t === 1 ? st.backlog : 0));
           con([[1, Sv], [1, I]], '>=', buf[key].units);
           bounds.push(` ${Fv} <= ${fmt(demand)}`);
           obj.push([price(p), Fv], [price(p), G], [-holdWeek * p.cost, I], [-S.bufferPenalty * Math.max(price(p) - p.cost, 0), Sv]);
@@ -525,19 +530,22 @@
   }
 
   // ── Replay: run the plan forward one week at a time with plain arithmetic ───
-  function simulate(D, F, actions) {
-    const R = D.weeks;
+  // opts.weeks: replay only this many weeks. opts.demand(key, week): sales to use instead of the forecast.
+  function simulate(D, F, actions, opts = {}) {
+    const R = opts.weeks || D.weeks;
+    const demandAt = opts.demand || ((key) => F[key].weekly);
     const holdWeek = D.holdPctMonth * 12 / 52;
     const keys = [];
     for (const p of D.products) for (const w of D.warehouses) keys.push({ key: `${p.id}|${w.name}`, p, w });
     const state = {};
     const series = {};
-    for (const { key } of keys) { state[key] = { stock: D.stock[key].onHand, backlog: 0 }; series[key] = []; }
+    for (const { key } of keys) { state[key] = { stock: D.stock[key].onHand, backlog: D.stock[key].backlog }; series[key] = []; }
     const space = Object.fromEntries(D.warehouses.map((w) => [w.name, []]));
     const arrivals = {}; // week -> [{key, qty}]
-    const land = (week, key, qty) => (arrivals[week] = arrivals[week] || []).push({ key, qty });
-    for (const { key } of keys) { const st = D.stock[key]; if (st.incoming) land(availWeek((st.eta - D.today) / DAY), key, st.incoming); }
-    for (const a of actions) if (a.kind === 'order') for (const x of a.lines) land(a.money.availWeek, `${x.product}|${a.to}`, x.qty);
+    const pending = []; // every shipment with its real arrival date, so a short replay can hand on what is still on the way
+    const land = (week, key, qty, eta, from) => { (arrivals[week] = arrivals[week] || []).push({ key, qty }); pending.push({ week, key, qty, eta, from }); };
+    for (const { key } of keys) for (const x of D.stock[key].inbound) land(availWeek((x.eta - D.today) / DAY), key, x.qty, x.eta, x.from);
+    for (const a of actions) if (a.kind === 'order') for (const x of a.lines) land(a.money.availWeek, `${x.product}|${a.to}`, x.qty, a.money.arriveDate, a.vendor);
 
     const T = { revenue: 0, cogs: 0, freight: 0, premium: 0, holding: 0, cashCost: 0, unitsSold: 0, unitsLost: 0, lostMargin: 0, unitsWaited: 0, demand: 0 };
     const warnings = [];
@@ -551,7 +559,7 @@
           if (x.qty > from.stock + 1e-6) warnings.push(`Week ${t}: transfer of ${x.qty} ${x.product} from ${a.from} is short; only ${Math.floor(from.stock)} on hand.`);
           const moved = Math.min(x.qty, Math.floor(from.stock));
           from.stock -= moved;
-          land(a.money.availWeek, `${x.product}|${a.to}`, moved);
+          land(a.money.availWeek, `${x.product}|${a.to}`, moved, a.money.arriveDate, `Transfer from ${a.from}`);
         }
       }
       for (const a of actions) if (a.money.availWeek === t) { T.freight += a.money.freight; T.premium += a.money.premium; T.cashCost += a.money.cashCost; }
@@ -562,7 +570,7 @@
       }
       for (const { key, p, w } of keys) {
         const s = state[key];
-        const demand = F[key].weekly;
+        const demand = demandAt(key, t);
         const start = s.stock;
         const backShipped = Math.min(s.stock, s.backlog);
         const filled = Math.min(s.stock - backShipped, demand);
@@ -584,16 +592,47 @@
     }
     T.profit = T.revenue - T.cogs - T.freight - T.premium - T.holding - T.cashCost;
     T.endBacklog = sum(keys.map(({ key }) => state[key].backlog));
-    return { totals: T, series, space, warnings };
+    return { totals: T, series, space, warnings, state, pending };
+  }
+
+  // ── Roll forward past weeks with sales entered ──────────────────────────────
+  // The Inventory sheet is a stock count taken on "Today". When sales are entered for weeks after that, the stock
+  // is moved forward to the Monday after the last of them:
+  //   1. Rebuild the plan as it stood on Today, from the sales known then.
+  //   2. Assume the orders and transfers it called for in those weeks were placed exactly as planned.
+  //   3. Replay those weeks with the sales actually entered (stockouts lose or backorder sales as usual).
+  // What is on the shelf, on backorder and still on its way at the end is where the new 26-week plan starts.
+  function rollForward(D, S, highs) {
+    const after = (h) => h.filter((x) => x.weekEnd >= D.today);
+    const K = Math.min(D.weeks, Math.max(0, ...Object.values(D.history).map((h) => after(h).length)));
+    if (!K) return { D, rolled: null };
+    const D0 = { ...D, history: Object.fromEntries(Object.entries(D.history).map(([k, h]) => [k, h.filter((x) => x.weekEnd < D.today)])) };
+    const F0 = forecast(D0, S);
+    const M0 = buildLp(D0, F0, S);
+    const placed = solve(highs, M0, S, (value) => decode(D0, M0, value)).filter((a) => a.week <= K);
+    for (const a of placed) a.money = price(D0, a);
+    const sold = (key, t) => (after(D.history[key])[t - 1] || { qty: 0 }).qty;
+    const sim = simulate(D0, F0, placed, { weeks: K, demand: sold });
+    const stock = {};
+    for (const key of Object.keys(D.stock)) stock[key] = { onHand: Math.max(0, sim.state[key].stock), backlog: sim.state[key].backlog, inbound: [] };
+    for (const x of sim.pending) if (x.week > K && x.qty > 0) stock[x.key].inbound.push({ qty: x.qty, eta: x.eta, from: x.from });
+    return {
+      D: { ...D, today: D.today + 7 * K * DAY, stock },
+      rolled: {
+        weeks: K, countDate: iso(D.today), unitsSold: sim.totals.unitsSold, unitsLost: sim.totals.unitsLost,
+        backlog: sum(Object.values(stock).map((x) => x.backlog)),
+        placed: placed.map((a) => ({ kind: a.kind, vendor: a.vendor, from: a.from, to: a.to, week: a.week, lines: a.lines, containers: a.containers, orderDate: iso(a.money.orderDate), arriveDate: iso(a.money.arriveDate) })),
+      },
+    };
   }
 
   // ── Everything, start to finish ─────────────────────────────────────────────
   function plan(sheets, settings, highs) {
     const S = { ...DEFAULTS, ...(settings || {}) };
-    const D = parse(sheets);
+    const t0 = Date.now();
+    const { D, rolled } = rollForward(parse(sheets), S, highs);
     const F = forecast(D, S);
     const M = buildLp(D, F, S);
-    const t0 = Date.now();
     let stats;
     const actions = solve(highs, M, S, (value, st) => { stats = st; return decode(D, M, value); });
     for (const a of actions) a.money = price(D, a);
@@ -624,19 +663,19 @@
     });
 
     return {
-      solveMs: Date.now() - t0, solver: stats, settings: S,
+      solveMs: Date.now() - t0, solver: stats, settings: S, rolled,
       today: iso(D.today), weeks: D.weeks, weekStarts: Array.from({ length: D.weeks }, (_, i) => iso(weekStart(D, i + 1))),
       read: { fx: D.fx, waitPct: D.waitPct, holdPctMonth: D.holdPctMonth, cashPctMonth: D.cashPctMonth, depositPct: D.depositPct },
       products: D.products, warehouses: D.warehouses,
       vendors: D.vendors.map((v) => ({ id: v.id, origin: v.origin, leadDays: v.leadDays, container: v.container, minUnits: v.minUnits, mult: v.mult, prebuilt: v.prebuilt, supplies: v.supplies })),
-      forecast: Object.fromEntries(Object.keys(F).map((k) => [k, { ...F[k], buffer: M.buf[k].units, fastestWeeks: M.buf[k].fastestWeeks, history: D.history[k].map((h) => h.qty), onHand: D.stock[k].onHand, incoming: D.stock[k].incoming, eta: D.stock[k].eta ? iso(D.stock[k].eta) : null }])),
-      historyWeeks: (Object.values(D.history)[0] || []).map((h) => iso(h.weekEnd)),
+      forecast: Object.fromEntries(Object.keys(F).map((k) => [k, { ...F[k], buffer: M.buf[k].units, fastestWeeks: M.buf[k].fastestWeeks, history: D.history[k].map((h) => h.qty), onHand: D.stock[k].onHand, backlog: D.stock[k].backlog, incoming: sum(D.stock[k].inbound.map((x) => x.qty)), inboundCount: D.stock[k].inbound.length, eta: D.stock[k].inbound.length ? iso(Math.min(...D.stock[k].inbound.map((x) => x.eta))) : null }])),
+      historyWeeks: Object.values(D.history).reduce((m, h) => (h.length > m.length ? h : m), []).map((h) => iso(h.weekEnd)),
       actions: actions.map((a) => ({
         id: a.id, kind: a.kind, vendor: a.vendor, origin: a.origin, from: a.from, to: a.to, week: a.week, containers: a.containers, lines: a.lines,
         orderDate: iso(a.money.orderDate), shipDate: iso(a.money.shipDate), arriveDate: iso(a.money.arriveDate), availWeek: a.money.availWeek,
         goods: a.money.goods, freight: a.money.freight, premium: a.money.premium, deposit: a.money.deposit, pallets: a.money.pallets, cube: a.money.cube,
       })),
-      inbound: Object.keys(D.stock).filter((k) => D.stock[k].incoming > 0).map((k) => ({ product: k.split('|')[0], to: k.split('|')[1], qty: D.stock[k].incoming, eta: iso(D.stock[k].eta), from: D.stock[k].from })),
+      inbound: Object.keys(D.stock).flatMap((k) => D.stock[k].inbound.map((x) => ({ product: k.split('|')[0], to: k.split('|')[1], qty: x.qty, eta: iso(x.eta), from: x.from }))),
       lanes: M.lanes.map((l) => ({ vendor: l.vendor.id, to: l.to, per: l.per, cost: l.cost, leadDays: l.leadDays })),
       transfers: D.transfers,
       rows, totals: sim.totals, series: sim.series, space: sim.space, warnings: sim.warnings, baseline: baseline.totals,
@@ -644,5 +683,5 @@
     };
   }
 
-  return { DEFAULTS, readSheets, parse, forecast, forecastOne, buildLp, solve, decode, simulate, plan, availWeek };
+  return { DEFAULTS, readSheets, parse, forecast, forecastOne, buildLp, solve, decode, simulate, rollForward, plan, availWeek };
 });

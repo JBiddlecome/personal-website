@@ -47,15 +47,18 @@
       <!-- Overview: the map, what is moving, and the inputs -->
       <div class="view" id="overview">
         <section id="map">
-          <h2>Where the stock is, week by week</h2>
-          <p class="section-note">Drag the week or press play. Dots are shipments on their way; a ring is an order still being built or held at the supplier. Each warehouse shows how full it is.</p>
+          <h2>Live shipments</h2>
+          <p class="section-note" id="rolled-note" hidden></p>
           <div class="timeline">
+            <button type="button" id="prev-btn" aria-label="Back one week">&larr;</button>
             <button type="button" id="play-btn" aria-label="Play the timeline">Play</button>
+            <button type="button" id="next-btn" aria-label="Forward one week">&rarr;</button>
             <input type="range" id="week-slider" min="0" max="182" value="0" step="1" aria-label="Day in the plan">
             <output id="week-label" for="week-slider"></output>
           </div>
           <div class="map-wrap"><svg id="map-svg" role="img" aria-label="Map of shipments from suppliers to the three warehouses"></svg></div>
           <div class="legend" id="map-legend"></div>
+          <div class="map-focus" id="map-focus" role="status"></div>
           <div class="table-wrap"><table class="moving" id="moving-table"></table></div>
         </section>
 
@@ -67,7 +70,7 @@
               <button type="button" id="save-btn" title="Store these inputs on the server so everyone who opens this page starts from them.">Save as the page's workbook</button>
             </div>
           </div>
-          <p class="section-note">These are the workbook's sheets. Change any cell and the plan re-runs. Changes stay in this browser tab until you save them.</p>
+          <p class="section-note">These are the workbook's sheets. Change any cell and the plan re-runs. Each week, enter what sold in the next open week on Sales history; blank weeks are ignored until filled. Inventory and "Today" on Assumptions are the last stock count: weeks of sales entered after that date roll the stock forward, assuming the planned orders were placed. After a real stock count, update both and the roll starts again from there. Changes stay in this browser tab until you save them.</p>
           <div class="tabs" id="sheet-tabs" role="tablist"></div>
           <div class="table-wrap"><table class="sheet" id="sheet-table"></table></div>
         </section>
@@ -127,7 +130,7 @@
 
         <section id="stock">
           <h2>Stock and forecast by product</h2>
-          <p class="section-note">The line is planned stock at the end of each week. The dashed line is the safety buffer. Red marks are weeks with lost sales. Bars are the 12 weeks of sales history the forecast is built from.</p>
+          <p class="section-note">The line is planned stock at the end of each week. The dashed line is the safety buffer. Red marks are weeks with lost sales. Bars are the weekly sales history the forecast is built from.</p>
           <div class="table-wrap"><table class="stock" id="stock-table"></table></div>
         </section>
       </div>
