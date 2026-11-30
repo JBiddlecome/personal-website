@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Buying planner</title>
+<link rel="stylesheet" href="/buildv1/styles.css">
+</head>
+<body class="login">
+<form id="login-form">
+  <h1>Buying planner</h1>
+  <p>A 26-week buying plan built from the planner workbook. Enter the password you were sent.</p>
+  <label for="password">Password</label>
+  <input type="password" id="password" autocomplete="current-password" required autofocus>
+  <button type="submit" id="login-btn">Open the planner</button>
+  <p class="error" id="login-error" hidden></p>
+</form>
+<script>
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('login-error');
+  const btn = document.getElementById('login-btn');
+  err.hidden = true;
+  btn.disabled = true;
+  try {
+    const res = await fetch('/buildv1/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: document.getElementById('password').value }),
+    });
+    if (res.ok) { location.reload(); return; }
+    err.textContent = (await res.json().catch(() => ({}))).error || 'Sign-in failed.';
+  } catch {
+    err.textContent = 'Network error. Try again.';
+  }
+  err.hidden = false;
+  btn.disabled = false;
+});
+</script>
+</body>
+</html>
