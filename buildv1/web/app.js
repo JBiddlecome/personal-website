@@ -118,6 +118,17 @@ function why(r, a) {
   return `${stock}${v && v.mult > 1 && !v.container ? ' Nothing cheaper can get there in time.' : ''}`;
 }
 
+// When sales were entered for weeks after the stock count, say so: the plan no longer starts from the counts as typed.
+function rolledText(r) {
+  const k = r.rolled;
+  if (!k) return '';
+  const weeks = k.weeks === 1 ? 'week' : `${k.weeks} weeks`;
+  return `Stock is rolled forward from the ${day(k.countDate)} count through the last ${weeks} of entered sales: `
+    + `the ${k.placed.length} orders and transfers planned for ${k.weeks === 1 ? 'that week' : 'those weeks'} are assumed placed, and ${int(k.unitsSold)} units sold`
+    + `${k.unitsLost >= 0.5 ? `, ${int(k.unitsLost)} sales were lost` : ''}${k.backlog >= 0.5 ? ` and ${int(k.backlog)} are on backorder` : ''}. `
+    + `The plan starts ${day(r.today, true)}.`;
+}
+
 // ── Lead: headline, summary sentence, profit table ────────────────────────────
 function renderLead(r) {
   const t = r.totals;
@@ -136,7 +147,7 @@ function renderLead(r) {
     const soonest = new Date(Date.parse(r.today) + Math.min(...leads) * DAY).toISOString().slice(0, 10);
     lost = ` <b>${int(t.unitsLost)} sales</b> are still lost, ${int(worstLost)} of them ${esc(worst)} (${esc(product(r, worst).desc)}), which no supplier can land before ${day(soonest)}.`;
   }
-  $('lead-text').innerHTML = `From ${day(r.today)} to ${day(new Date(Date.parse(end) + 6 * DAY).toISOString().slice(0, 10))} the plan fills <b>${(100 * t.unitsSold / t.demand).toFixed(1)}%</b> of forecast demand. `
+  $('lead-text').innerHTML = (r.rolled ? `${esc(rolledText(r))} ` : '') + `From ${day(r.today)} to ${day(new Date(Date.parse(end) + 6 * DAY).toISOString().slice(0, 10))} the plan fills <b>${(100 * t.unitsSold / t.demand).toFixed(1)}%</b> of forecast demand. `
     + `It orders <b>${containers} containers</b>, buys <b>${int(premiumUnits)} units</b> from faster, dearer suppliers to cover the weeks before containers land, and moves <b>${int(moved)} units</b> between warehouses.${lost}`;
   const row = (label, value, note, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td>${value}</td><td>${note}</td></tr>`;
   $('pnl').innerHTML = row('Sales', money(t.revenue), `${int(t.unitsSold)} units sold of ${int(t.demand)} forecast`)
@@ -262,12 +273,18 @@ function renderMap(r) {
   // Stock already on its way when the plan starts (Inventory sheet). Shown from 45 days before its arrival date.
   const inbound = {};
   for (const x of r.inbound) {
-    const v = [...r.vendors].sort((p, q) => q.id.length - p.id.length).find((p) => x.from.includes(p.id));
-    if (!v) continue;
-    const key = `${v.id}>${x.to}>${x.eta}`;
-    (inbound[key] = inbound[key] || { v, to: x.to, eta: x.eta, lines: [] }).lines.push({ product: x.product, qty: x.qty });
+    const transfer = (x.from.match(/^Transfer from (.+)$/) || [])[1];
+    const v = transfer ? null : [...r.vendors].sort((p, q) => q.id.length - p.id.length).find((p) => x.from.includes(p.id));
+    if (!v && !whAt[transfer]) continue;
+    const key = `${transfer || v.id}>${x.to}>${x.eta}`;
+    (inbound[key] = inbound[key] || { v, transfer, to: x.to, eta: x.eta, lines: [] }).lines.push({ product: x.product, qty: x.qty });
   }
   for (const s of Object.values(inbound)) {
+    if (s.transfer) {
+      ships.push({ a: { vendor: 'Transfer', kind: 'transfer', from: s.transfer, to: s.to, lines: s.lines, arriveDate: s.eta, goods: 0, freight: 0, already: true }, color: '#4a5468', path: curve(whAt[s.transfer], whAt[s.to], -0.12),
+        t0: -1e9, t1: dayOf(s.eta) - 7, t2: dayOf(s.eta), big: false, what: contents(s.lines), key: `Transfer>${s.transfer}>${s.to}`, transfer: true });
+      continue;
+    }
     ships.push({ a: { vendor: s.v.id, kind: 'order', to: s.to, lines: s.lines, arriveDate: s.eta, goods: 0, freight: 0, already: true }, color: vendorColor(r, s.v.id), path: curve(placeOf(s.v.origin, 0), whAt[s.to], 0.2),
       t0: -1e9, t1: dayOf(s.eta) - 45, t2: dayOf(s.eta), big: Boolean(s.v.container), what: contents(s.lines), key: `${s.v.id}>${s.v.id}>${s.to}`, transfer: false });
   }
@@ -316,7 +333,7 @@ function drawDay(withTable) {
   const rows = live.sort((x, y) => x.t2 - y.t2).map((s) => {
     const v = r.vendors.find((x) => x.id === s.a.vendor);
     const stage = d >= s.t1 ? 'On its way' : v && v.prebuilt ? 'Held at the factory' : 'Being made';
-    return `<tr><td>${chip(r, s.a)}</td><td>${esc(s.a.to)}</td><td>${esc(s.what)}</td><td>${s.a.already ? 'Ordered before today' : stage}</td><td>${day(s.a.arriveDate)}</td><td class="num">${s.a.goods ? money(s.a.goods) : ''}</td><td class="num">${s.a.freight ? money(s.a.freight) : ''}</td></tr>`;
+    return `<tr><td>${chip(r, s.a)}</td><td>${esc(s.a.to)}</td><td>${esc(s.what)}</td><td>${s.a.already ? 'Already ordered' : stage}</td><td>${day(s.a.arriveDate)}</td><td class="num">${s.a.goods ? money(s.a.goods) : ''}</td><td class="num">${s.a.freight ? money(s.a.freight) : ''}</td></tr>`;
   });
   $('moving-table').innerHTML = `<thead><tr><th>Supplier</th><th>To</th><th>What</th><th>Stage in week ${week}</th><th>Lands</th><th class="num">Goods</th><th class="num">Freight</th></tr></thead><tbody>`
     + (rows.join('') || '<tr><td colspan="7" class="muted">Nothing on order or in transit this week.</td></tr>') + '</tbody>';
@@ -419,7 +436,7 @@ function renderStock(r) {
       if (Math.abs(f.trendPctPerWeek) >= 0.05 && f.level >= 6) flags.push(`Sales ${f.trendPctPerWeek > 0 ? 'rising' : 'falling'} about ${Math.abs(f.trendPctPerWeek * 100).toFixed(0)}% a week. The forecast is flat, so check it.`);
       const lost = sum(weeks.map((x) => x.lost));
       html += `<tr><td>${esc(w.name)}</td><td class="hist"><svg viewBox="0 0 ${n * 9} 32" preserveAspectRatio="none">${hist}</svg></td><td class="num">${f.weekly.toFixed(1)}</td>`
-        + `<td class="num">${int(f.onHand)}${f.incoming ? `<span class="flag">+${int(f.incoming)} on ${day(f.eta)}</span>` : ''}</td><td class="num">${int(f.buffer)}</td>`
+        + `<td class="num">${int(f.onHand)}${f.incoming ? `<span class="flag">+${int(f.incoming)} ${f.inboundCount > 1 ? `on the way, first ${day(f.eta)}` : `on ${day(f.eta)}`}</span>` : ''}${f.backlog >= 0.5 ? `<span class="flag">${int(f.backlog)} on backorder</span>` : ''}</td><td class="num">${int(f.buffer)}</td>`
         + `<td class="spark">${lineChart({ values: weeks.map((x) => x.end), ref: f.buffer, marks: weeks.filter((x) => x.lost > 0.05).map((x) => x.week - 1), w: 260, h: 46, pad: { l: 2, r: 2, t: 4, b: 6 },
           tips: weeks.map((x) => `Week of ${day(r.weekStarts[x.week - 1])}\nStarts with ${int(x.start)}${x.arrived ? ` (${int(x.arrived)} just landed)` : ''}\nSells ${x.sold.toFixed(1)} of ${x.demand.toFixed(1)} wanted\nEnds with ${int(x.end)}${x.lost > 0.05 ? `\nLost ${x.lost.toFixed(1)} sales` : ''}`) })}</td>`
         + `<td class="num">${lost >= 0.5 ? int(lost) : ''}</td><td>${flags.map((x) => `<span class="flag">${esc(x)}</span>`).join('')}</td></tr>`;
@@ -448,7 +465,8 @@ function renderNotes(r) {
     `<b>Forecast.</b> A flat weekly rate per product and warehouse: the average of the last ${S.forecastWeeks} clean weeks, times the demand setting above. Spike weeks are capped. A few months of history cannot show seasonality, so none is assumed. Weeks entered on the Sales history sheet count as soon as they are filled in.`,
     dropped.length ? `<b>Stockouts in the history.</b> ${esc(dropped.join(', '))}: recent zero-sales weeks with nothing on hand are treated as a stockout, and demand is taken from the weeks before.` : '',
     `<b>Timing.</b> Orders go out on Mondays. Goods can be sold from the first Monday on or after they land. Lead times hold exactly, as the workbook says to assume.`,
-    `<b>Running out.</b> ${pct(r.read.waitPct)} of customers wait and are served when stock lands; ${pct(1 - r.read.waitPct)} are lost. No backorders are open today.`,
+    `<b>Running out.</b> ${pct(r.read.waitPct)} of customers wait and are served when stock lands; ${pct(1 - r.read.waitPct)} are lost. ${r.rolled && r.rolled.backlog >= 0.5 ? `${int(r.rolled.backlog)} units are on backorder from the weeks rolled forward and are served first.` : 'No backorders are open at the start.'}`,
+    r.rolled ? `<b>Rolled forward.</b> ${esc(rolledText(r))} Stock on hand and shipments still on their way come from that replay, not straight from the Inventory sheet.` : '',
     `<b>Containers.</b> Whole containers only, each loaded to at least ${pct(S.minFill)} of ${int(container.container)} cu ft. A vendor's products can share a container.`,
     pb ? `<b>Pre-built containers.</b> ${S.pbReadyDays ? `Can be called off ${S.pbReadyDays} days after the deposit` : 'Can be called off as soon as the deposit is paid'}, and land ${pb.leadDays} days later. ${pct(r.read.depositPct)} is paid at the deposit and the rest when it ships.` : '',
     `<b>Pallets and minimums.</b> LTL and transfers move in full pallets of one product. Transfers run only on the lanes in the Freight sheet. Each order minimum applies per order to one warehouse. Suppliers without deposit terms are paid on delivery.`,
@@ -552,6 +570,8 @@ function render() {
   $('report').hidden = false;
   $('side').hidden = false;
   renderLead(r);
+  $('rolled-note').hidden = !r.rolled;
+  $('rolled-note').textContent = rolledText(r);
   renderNow(r);
   renderPlan(r);
   renderMap(r);
