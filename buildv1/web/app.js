@@ -289,12 +289,14 @@ function renderMap(r) {
       t0: -1e9, t1: dayOf(s.eta) - 45, t2: dayOf(s.eta), big: Boolean(s.v.container), what: contents(s.lines), key: `${s.v.id}>${s.v.id}>${s.to}`, transfer: false });
   }
   const lanes = Object.values(Object.fromEntries(ships.map((s) => [s.key, s])));
+  // A stable id per shipment, so a followed shipment stays followed when the plan re-runs (if it still exists).
+  for (const s of ships) s.id = `${s.key}|${s.a.arriveDate}|${s.what}`;
   mapState.ships = ships;
   mapState.whAt = whAt;
 
   $('map-svg').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
   $('map-svg').innerHTML = `<path class="land" d="${L.d}"/>`
-    + lanes.map((s) => `<path class="lane${s.transfer ? ' transfer' : ''}" d="${s.path.d}" stroke="${s.color}"/>`).join('')
+    + lanes.map((s) => `<path class="lane${s.transfer ? ' transfer' : ''}" data-key="${esc(s.key)}" d="${s.path.d}" stroke="${s.color}"/>`).join('')
     + Object.values(origins).map((o) => `<circle cx="${o.at.x}" cy="${o.at.y}" r="4" fill="#fff" stroke="#131a2b" stroke-width="1.5"/>`
       + `<text x="${o.at.x + 9 * o.at.side}" y="${o.at.y + o.at.dy}" text-anchor="${o.at.side > 0 ? 'start' : 'end'}">${esc(o.vendors.join(', '))} <tspan class="sub">${esc(o.name)}</tspan></text>`).join('')
     + '<g id="map-live"></g>';
@@ -312,14 +314,21 @@ function drawDay(withTable) {
   const week = Math.min(r.weeks, Math.floor(d / 7) + 1);
   $('week-slider').value = d;
   $('week-label').textContent = `Week ${week} of ${r.weeks}, ${day(new Date(Date.parse(r.today) + Math.floor(d) * DAY).toISOString().slice(0, 10), true)}`;
-  const live = mapState.ships.filter((s) => d >= s.t0 && d <= s.t2);
+  // A followed shipment (picked in the table) is the only one drawn, and its route is the only one not faded.
+  const sel = mapState.ships.find((s) => s.id === mapState.selected) || null;
+  if (!sel) mapState.selected = null;
+  document.querySelectorAll('#map-svg .lane').forEach((p) => {
+    p.classList.toggle('dim', Boolean(sel) && p.dataset.key !== sel.key);
+    p.classList.toggle('focus', Boolean(sel) && p.dataset.key === sel.key);
+  });
+  const live = (sel ? [sel] : mapState.ships).filter((s) => d >= s.t0 && d <= s.t2);
   let html = '';
   // Small shipments first so containers and their labels sit on top.
   for (const s of [...live].sort((x, y) => x.big - y.big)) {
     if (d < s.t1) { html += `<circle class="ring" cx="${s.path.a.x}" cy="${s.path.a.y}" r="${s.big ? 8 : 5.5}" stroke="${s.color}"/>`; continue; }
     const p = s.path.at(s.t2 > s.t1 ? (d - s.t1) / (s.t2 - s.t1) : 1);
     html += `<circle class="dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${s.big ? 6.5 : 4}" fill="${s.color}"/>`;
-    if (s.big) html += `<text x="${(p.x + 10).toFixed(1)}" y="${(p.y - 8).toFixed(1)}">${esc(s.what)} <tspan class="sub">lands ${day(s.a.arriveDate)}</tspan></text>`;
+    if (s.big || sel) html += `<text x="${(p.x + 10).toFixed(1)}" y="${(p.y - 8).toFixed(1)}">${esc(s.what)} <tspan class="sub">lands ${day(s.a.arriveDate)}</tspan></text>`;
   }
   for (const w of r.warehouses) {
     const at = mapState.whAt[w.name];
@@ -330,14 +339,35 @@ function drawDay(withTable) {
   }
   $('map-live').innerHTML = html;
   if (!withTable) return;
-  const rows = live.sort((x, y) => x.t2 - y.t2).map((s) => {
+  const stage = (s) => {
+    if (d < s.t0) return `Not ordered yet; order by ${day(s.a.orderDate)}`;
+    if (d > s.t2) return `Landed in ${s.a.to}`;
+    if (s.a.already) return 'Already ordered';
     const v = r.vendors.find((x) => x.id === s.a.vendor);
-    const stage = d >= s.t1 ? 'On its way' : v && v.prebuilt ? 'Held at the factory' : 'Being made';
-    return `<tr><td>${chip(r, s.a)}</td><td>${esc(s.a.to)}</td><td>${esc(s.what)}</td><td>${s.a.already ? 'Already ordered' : stage}</td><td>${day(s.a.arriveDate)}</td><td class="num">${s.a.goods ? money(s.a.goods) : ''}</td><td class="num">${s.a.freight ? money(s.a.freight) : ''}</td></tr>`;
-  });
+    return d >= s.t1 ? 'On its way' : v && v.prebuilt ? 'Held at the factory' : 'Being made';
+  };
+  // Following a shipment keeps its row in the table even before it is ordered and after it lands.
+  const rows = (sel ? [sel] : live.sort((x, y) => x.t2 - y.t2)).map((s) => `<tr class="pick${s === sel ? ' picked' : ''}" data-ship="${esc(s.id)}" tabindex="0" aria-pressed="${s === sel}">`
+    + `<td>${chip(r, s.a)}</td><td>${s.transfer ? `${esc(s.a.from)} <span class="muted">to</span> ` : ''}${esc(s.a.to)}</td><td>${esc(s.what)}</td><td>${stage(s)}</td><td>${day(s.a.arriveDate)}</td><td class="num">${s.a.goods ? money(s.a.goods) : ''}</td><td class="num">${s.a.freight ? money(s.a.freight) : ''}</td></tr>`);
   $('moving-table').innerHTML = `<thead><tr><th>Supplier</th><th>To</th><th>What</th><th>Stage in week ${week}</th><th>Lands</th><th class="num">Goods</th><th class="num">Freight</th></tr></thead><tbody>`
     + (rows.join('') || '<tr><td colspan="7" class="muted">Nothing on order or in transit this week.</td></tr>') + '</tbody>';
+  $('map-focus').innerHTML = sel
+    ? `<span>Following ${chip(r, sel.a)} ${sel.transfer ? `${esc(sel.a.from)} to ` : 'to '}${esc(sel.a.to)}: ${esc(sel.what)}, lands ${day(sel.a.arriveDate)}. Step or play to follow it.</span><button type="button" id="map-focus-clear">Show all shipments</button>`
+    : '<span class="muted">Select a shipment in the table to follow it on its own.</span>';
 }
+// Pick a row to follow that shipment; pick it again (or "Show all shipments") to see everything.
+function followShip(id) {
+  mapState.selected = mapState.selected === id ? null : id;
+  drawDay(true);
+  const row = id && document.querySelector(`#moving-table tr[data-ship="${CSS.escape(id)}"]`);
+  if (row && mapState.selected) row.focus();
+}
+$('moving-table').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ship]'); if (tr) followShip(tr.dataset.ship); });
+$('moving-table').addEventListener('keydown', (e) => {
+  const tr = e.target.closest('tr[data-ship]');
+  if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); followShip(tr.dataset.ship); }
+});
+$('map-focus').addEventListener('click', (e) => { if (e.target.id === 'map-focus-clear') followShip(null); });
 $('week-slider').addEventListener('input', (e) => { state.day = Number(e.target.value); drawDay(true); });
 // Arrows jump to the start of the previous or next week, pausing playback.
 function stepWeek(dir) {

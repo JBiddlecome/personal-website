@@ -210,3 +210,15 @@ body.login .error { color: var(--bad); }
 .sheet.lock td:nth-child(-n+2) input { font-weight: 600; }
 .sheet.lock td:nth-child(1) input { min-width: 48px; width: 56px; }
 .sheet.lock td:nth-child(2) input { min-width: 112px; width: 112px; }
+
+/* Following one shipment: pick a row in the table under the map */
+.moving tr.pick { cursor: pointer; }
+.moving tr.pick:hover td { background: #f4f6fa; }
+.moving tr.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.moving tr.picked td { background: #eaf0ff; }
+.map-focus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 36px; margin: 0 2px 10px; font-size: 14px; }
+.map-focus .chip { margin: 0 2px; }
+#map-svg .lane { transition: opacity 0.2s; }
+#map-svg .lane.dim { opacity: 0.08; }
+#map-svg .lane.focus { opacity: 1; stroke-width: 2.5; }
+@media (prefers-reduced-motion: reduce) { #map-svg .lane { transition: none; } }
