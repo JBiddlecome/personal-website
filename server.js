@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { handleGrocery, startDailyChecks } = require('./grocery/api');
 const { handleDossier } = require('./dossier/api');
 const { handleStorybook, startStorybook } = require('./storybook/api');
+const { handleBuildv1 } = require('./buildv1/api');
 const { clientIp, createLimiter, createLoginGuard } = require('./lib/ratelimit');
 const siteLog = require('./lib/sitelog');
 const mapsStore = require('./lib/mapsstore');
@@ -557,6 +558,8 @@ function handleRequest(req, res) {
   if (handleDossier(req, res, pathname)) return;
   // /storybook (AI picture-book agents) is self-contained; see storybook/api.js.
   if (handleStorybook(req, res, pathname)) return;
+  // /buildv1 (26-week buying planner behind a password) is self-contained; see buildv1/api.js.
+  if (handleBuildv1(req, res, pathname)) return;
 
   const contactsMatch = pathname.match(/^\/api\/maps\/(contacts|schools|regions)(?:\/([A-Za-z0-9_-]+))?$/);
   if (contactsMatch) {

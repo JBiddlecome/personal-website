@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Buying planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/buildv1/styles.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in">
+    <strong class="brand">Buying planner</strong>
+    <span class="source" id="source">No workbook loaded</span>
+    <span class="status" id="status" role="status"></span>
+    <div class="bar-actions">
+      <button type="button" id="watch-btn" title="Pick the workbook on this computer. The plan re-runs every time you save it in Excel.">Watch a workbook file</button>
+      <label class="button" for="file-input">Upload a workbook</label>
+      <input type="file" id="file-input" accept=".xlsx" hidden>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="empty" id="empty" hidden>
+    <h1>Load the planner workbook</h1>
+    <p>Upload the planner workbook (.xlsx), or drop it anywhere on this page. The plan is built in your browser in about a second.</p>
+  </section>
+  <section class="problem" id="problem" hidden>
+    <h2>The workbook could not be planned</h2>
+    <ul id="problem-list"></ul>
+    <p>Fix these in the workbook and save it, or correct them under <a href="#inputs">Inputs</a>.</p>
+  </section>
+
+  <div id="report" hidden>
+    <section class="lead">
+      <h1 id="headline"></h1>
+      <p class="lead-text" id="lead-text"></p>
+      <table class="pnl" id="pnl"></table>
+      <form class="whatif" id="whatif">
+        <span class="whatif-title">Test the plan</span>
+        <label>Demand vs forecast
+          <select name="demandMult">
+            <option value="0.7">30% lower</option><option value="0.85">15% lower</option><option value="1" selected>As forecast</option>
+            <option value="1.15">15% higher</option><option value="1.3">30% higher</option>
+          </select>
+        </label>
+        <label>Safety buffer
+          <select name="serviceZ">
+            <option value="0">None</option><option value="1.28">Covers 90% of weeks</option><option value="1.65" selected>Covers 95% of weeks</option><option value="2.33">Covers 99% of weeks</option>
+          </select>
+        </label>
+        <label>Pre-built containers ready
+          <select name="pbReadyDays">
+            <option value="0" selected>As soon as the deposit is paid</option><option value="30">30 days after the deposit</option><option value="75">75 days after the deposit</option>
+          </select>
+        </label>
+      </form>
+    </section>
+
+    <section id="now">
+      <h2>Place these this week</h2>
+      <p class="section-note" id="now-note"></p>
+      <div id="now-list"></div>
+    </section>
+
+    <section id="plan">
+      <div class="section-head">
+        <h2>The buying plan</h2>
+        <button type="button" id="csv-btn">Download the plan as CSV</button>
+      </div>
+      <p class="section-note">Every order and transfer for the 26 weeks, by the Monday it has to be placed. Orders near the end land after the horizon; they are placed now because of the lead time.</p>
+      <div class="filters" id="filters"></div>
+      <div class="table-wrap"><table class="plan" id="plan-table"></table></div>
+    </section>
+
+    <section id="map">
+      <h2>Where the stock is, week by week</h2>
+      <p class="section-note">Drag the week or press play. Dots are shipments on their way; a ring is an order still being built or held at the supplier. Each warehouse shows how full it is.</p>
+      <div class="timeline">
+        <button type="button" id="play-btn" aria-label="Play the timeline">Play</button>
+        <input type="range" id="week-slider" min="0" max="182" value="0" step="1" aria-label="Day in the plan">
+        <output id="week-label" for="week-slider"></output>
+      </div>
+      <div class="map-wrap"><svg id="map-svg" role="img" aria-label="Map of shipments from suppliers to the three warehouses"></svg></div>
+      <div class="legend" id="map-legend"></div>
+      <div class="table-wrap"><table class="moving" id="moving-table"></table></div>
+    </section>
+
+    <section id="space">
+      <h2>Warehouse space</h2>
+      <p class="section-note">Cubic feet in use at the start of each week, after arrivals. The dashed line is the usable space from the workbook.</p>
+      <div class="multiples" id="space-charts"></div>
+    </section>
+
+    <section id="stock">
+      <h2>Stock and forecast by product</h2>
+      <p class="section-note">The line is planned stock at the end of each week. The dashed line is the safety buffer. Red marks are weeks with lost sales. Bars are the 12 weeks of sales history the forecast is built from.</p>
+      <div class="table-wrap"><table class="stock" id="stock-table"></table></div>
+    </section>
+
+    <section id="notes">
+      <h2>Assumptions, risks and where a person decides</h2>
+      <div class="notes" id="notes-body"></div>
+    </section>
+
+    <section id="inputs">
+      <div class="section-head">
+        <h2>Inputs</h2>
+        <div>
+          <button type="button" id="download-btn">Download this workbook</button>
+          <button type="button" id="save-btn" title="Store these inputs on the server so everyone who opens this page starts from them.">Save as the page's workbook</button>
+        </div>
+      </div>
+      <p class="section-note">These are the workbook's sheets. Change any cell and the plan re-runs. Changes stay in this browser tab until you save them.</p>
+      <div class="tabs" id="sheet-tabs" role="tablist"></div>
+      <div class="table-wrap"><table class="sheet" id="sheet-table"></table></div>
+    </section>
+  </div>
+</main>
+<div class="tip" id="tip" hidden></div>
+<div class="drop" id="drop" hidden>Drop the workbook to plan from it</div>
+
+<script src="/buildv1/vendor/xlsx.mini.min.js"></script>
+<script src="/buildv1/planner.js"></script>
+<script src="/buildv1/land.js"></script>
+<script src="/buildv1/app.js"></script>
+</body>
+</html>
