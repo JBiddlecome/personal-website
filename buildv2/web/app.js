@@ -618,7 +618,7 @@ function renderDelays(r) {
         + `<div class="option-why">${esc(costParts(o))}${costParts(o) ? '. ' : ''}${left >= 0.5 ? `${int(left)} units still short: ${esc(o.short.map((s) => `${int(s.units)} ${s.product} at ${s.warehouse}`).join(', '))}.` : 'Nothing left short.'}`
         + `${o.warnings.length ? ` <span class="bad">${esc(o.warnings.join(' '))}</span>` : ''}`
         + `${o.changes.length ? `<details${inUse ? ' open' : ''}><summary>${plural(o.changes.length, 'change')} to the plan</summary>${changeList(r, o.changes)}</details>` : ''}</div></div>`;
-    }).join('')}</div>` : '<p>No response is needed: the plan stays as it is.</p>';
+    }).join('')}</div>` : `<p>No response is needed: the plan stays as it is.${n.countedBefore >= n.countedNow ? ` It was already counting on this shipment on ${day(n.countedBefore)}, so the new date changes nothing.` : ' The delay costs less than $100.'}</p>`;
     const base = n.cases && n.cases[1];
     const cases = n.cases ? `<h4>If it clears sooner or later</h4><ul class="cases">${n.cases.map((c) => `<li>Lands ${esc(c.label)}, ${day(c.date)}: profit ${money(c.chosen - base.chosen)} against the assumed date`
       + `${n.chosen !== 'wait' ? `; the response in use is then worth ${money(c.chosen - c.wait)}` : ''}.</li>`).join('')}</ul>` : '';
@@ -665,6 +665,7 @@ $('ship-table').addEventListener('click', (e) => {
   const form = $('delay-form');
   state.ship = s.id;
   form.reset();
+  form.elements.eta.disabled = false; // reset() leaves it disabled after a Held tick
   form.elements.eta.min = state.result.today;
   $('delay-form-title').textContent = `${s.vendor} to ${s.to}, ${s.lines.map((x) => `${x.qty} ${x.product}`).join(' + ')}, first quoted ${day(s.eta0)}`;
   $('delay-form-error').hidden = true;
