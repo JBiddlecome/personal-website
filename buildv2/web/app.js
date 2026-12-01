@@ -882,59 +882,65 @@ function isoDates(sheets) {
 
 // ── Notes ─────────────────────────────────────────────────────────────────────
 function renderNotes(r) {
+  // Round 2 only: grouped by the three items in Matt's round 2 brief.
   const S = r.settings;
   const pct = (x) => `${Math.round(x * 100)}%`;
-  const container = r.vendors.find((v) => v.container) || { container: 0 };
-  const pb = r.vendors.find((v) => v.prebuilt);
-  const dropped = Object.entries(r.forecast).filter(([, f]) => f.censoredWeeks).map(([k]) => k.replace('|', ' at '));
-  const avgContainer = (() => { const c = r.actions.filter((a) => a.containers); return c.length ? sum(c.map((a) => a.goods)) / sum(c.map((a) => a.containers)) : 0; })();
-  // Slowest full-container product: weeks of whole-company demand in one container.
-  const slow = r.vendors.filter((v) => v.container && v.supplies.length === 1).map((v) => {
-    const p = product(r, v.supplies[0]);
-    const weekly = sum(r.warehouses.map((w) => r.forecast[`${p.id}|${w.name}`].weekly));
-    return { p, weeks: Math.floor(v.container / p.cube) / weekly };
-  }).sort((x, y) => y.weeks - x.weeks)[0];
-  const tight = r.warehouses.map((w) => ({ w, share: Math.max(...r.space[w.name]) / w.cap })).sort((x, y) => y.share - x.share)[0];
   const list = (items) => `<ul>${items.filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul>`;
+  const part = (title, assume, risks, decide) => `<div><h3>${title}</h3><h4>Assumptions</h4>${list(assume)}<h4>Risks</h4>${list(risks)}<h4>Where a person should decide</h4>${list(decide)}</div>`;
   const told = r.notices.filter((n) => n.matched);
   const held = told.filter((n) => n.held);
   const coverName = { null: 'none: quoted dates are trusted', 0.5: 'as late as its typical past shipment', 0.9: 'as late as 9 in 10 of its past shipments', 1: 'as late as its worst past shipment' }[S.coverQ];
   const covers = r.cover.map((c) => c.weeks);
   const coverRange = covers.length && Math.max(...covers) ? `0 to ${Math.max(...covers)} weeks, by lane and season` : 'no weeks added';
   const lny = S.lunarNewYear.find((d) => d >= r.today) || S.lunarNewYear[S.lunarNewYear.length - 1];
-  $('notes-body').innerHTML = `<div><h3>Assumptions the plan rests on</h3>${list([
-    `<b>Forecast.</b> A flat weekly rate per product and warehouse: <mark>the average of the last ${S.forecastWeeks} everyday weeks. Event weeks, one-off orders and stockout weeks are left out of it, not capped.</mark> A few months of history cannot show seasonality, so none is assumed. Weeks entered on the Sales history sheet count as soon as they are filled in.`,
-    r.events.length ? `<b>Sales events.</b> <mark>Each event on the Events sheet multiplies that baseline in every planning week it touches</mark>, even by a day; a hot-buy product uses its own lift. Together they add ${int(sum(r.events.map((e) => e.units)))} units. An event week in the past leaves the baseline.` : '',
-    dropped.length ? `<b>Stockouts in the history.</b> ${esc(dropped.join(', '))}: recent zero-sales weeks with nothing on hand are treated as a stockout, and demand is taken from the weeks before.` : '',
-    `<b>Timing.</b> Orders go out on Mondays. Goods can be sold from the first Monday on or after they land.`,
-    `<b>Late shipments.</b> Quoted lead times are the best case. <mark>Each order is counted on its quoted date plus cover for its lane</mark>: ${coverName} (${coverRange}). Orders that cross Lunar New Year (${day(lny)}) use that season's history. Warehouse space is kept free from the quoted date in case a shipment lands on time. Up to 3 days late counts as on time, because the plan works in whole weeks.`,
-    told.length ? `<b>Delay notices.</b> ${told.length} are built in. A new date from the carrier is taken as given; a held shipment with no date is assumed as late as the worst that lane has run.` : '',
-    `<b>Running out.</b> ${pct(r.read.waitPct)} of customers wait and are served when stock lands; ${pct(1 - r.read.waitPct)} are lost. ${r.rolled && r.rolled.backlog >= 0.5 ? `${int(r.rolled.backlog)} units are on backorder from the weeks rolled forward and are served first.` : 'No backorders are open at the start.'}`,
-    r.rolled ? `<b>Rolled forward.</b> ${esc(rolledText(r))} Stock on hand and shipments still on their way come from that replay, not straight from the Inventory sheet.` : '',
-    `<b>Containers.</b> <mark>Whole containers only, each loaded to at least ${pct(S.minFill)}</mark> of ${int(container.container)} cu ft. A vendor's products can share a container.`,
-    pb ? `<b>Pre-built containers.</b> ${S.pbReadyDays ? `Can be called off ${S.pbReadyDays} days after the deposit` : 'Can be called off as soon as the deposit is paid'}, and land ${pb.leadDays} days later. ${pct(r.read.depositPct)} is paid at the deposit and the rest when it ships.` : '',
-    `<b>Pallets and minimums.</b> LTL and transfers move in full pallets of one product. Transfers run only on the lanes in the Freight sheet. Each order minimum applies per order to one warehouse. Suppliers without deposit terms are paid on delivery.`,
-    `<b>Safety buffer.</b> ${S.serviceZ ? `${S.serviceZ} × the weekly swing in sales × √(weeks to the fastest resupply + 1), scaled up ahead of an event week. It covers swings in demand; lateness is covered separately. The plan may dip into it when holding it would cost more than it protects.` : 'Switched off above.'}`,
-    `<b>Profit.</b> Sales, less goods at container cost, freight, supplier premiums, holding and cost of cash. Costs are booked when goods land. CAD prices convert at ${r.read.fx} per USD.`,
-  ])}</div><div><h3>Risks</h3>${list([
-    pb ? `<b>The pre-built terms decide the plan.</b> As written, <mark>pre-built is both faster and cheaper to finance than ordering now, so every Vietnam container goes that way</mark>. If a pre-build needs build time first, switch "Pre-built containers ready" above: the plan then leans on the local backup for months and profit falls.` : '',
-    `<b>The forecast is the weakest input.</b> Black Friday and the one-off bulk order are out of the baseline, but the history covers no winter or spring, and <mark>the event lifts are estimates</mark>: the plan buys for them as if they were certain. Use the demand setting to see what a miss costs.`,
-    r.cover.length ? `<b>The delay history is thin.</b> <mark>One Lunar New Year and a handful of shipments per lane.</mark> ${r.cover.filter((c) => c.pooled).length} of ${r.cover.length} lane-seasons have fewer than ${S.minDelayRows} shipments of their own and borrow their origin's shipments to other warehouses. The cover is a fair reading of that history, not a forecast of this year's ports.` : '',
-    `<b>The squeeze before Lunar New Year.</b> The history only shows orders that crossed the holiday running late. A container quoted to land just before it is treated as a normal one, yet vessels fill up in January.`,
-    slow ? `<b>Slow sellers in full containers.</b> One container of ${esc(slow.p.id)} is about ${Math.round(slow.weeks)} weeks of sales across all three warehouses. It is still the cheaper buy on these numbers, but it ties up cash and space for that long.` : '',
-    tight ? `<b>${esc(tight.w.name)} space.</b> It peaks at ${pct(tight.share)} full. <mark>One container is most of that warehouse</mark>, so a slow month before it lands means overflow.` : '',
-    `<b>The plan is very good, not proven best.</b> It is within ${(100 * (1 - r.solver.objective / r.solver.bound)).toFixed(1)}% of an upper limit that ignores whole containers and pallets, so little is left on the table.`,
-  ])}</div><div><h3>Where a person should decide</h3>${list([
-    `<b>This week's orders.</b> Only the first weeks are firm. <mark>Re-run every Monday with fresh stock and sales</mark>; later weeks will move.`,
-    dropped.length ? `<b>Is the stockout real demand?</b> Confirm ${esc(dropped.join(', '))} still sells at the old rate, and load any open backorders.` : '',
-    avgContainer ? `<b>How much insurance to hold in Vietnam.</b> The plan orders only what the forecast needs. Keeping one spare pre-built container on deposit costs about ${money(avgContainer * r.read.depositPct * r.read.cashPctMonth)} a month and turns a forecast miss into a ${pb ? pb.leadDays : 45}-day fix instead of local buying.` : '',
-    `<b>How much cover to carry.</b> <mark>The cover level is a choice, not a fact</mark>: under Late shipments, compare the levels to see what each costs when shipments land on time and what it saves when they do not.`,
-    told.length ? `<b>Which response to a delay.</b> The recommended one earns the most, but a response that changes less wins when the gap is under ${money(S.optionMargin)}, which is inside the planner's precision. A person who knows the customers behind the numbers should confirm it.` : '',
-    held.length ? `<b>A date for held shipments.</b> ${esc(held.map((n) => `${n.vendor} to ${n.to}`).join(', '))} has no date, so the plan assumes ${day(held[0].eta)}. Chase the carrier and enter a real date; the notice shows what sooner and later are worth.` : '',
-    `<b>Event lifts and one-off weeks.</b> <mark>Someone who knows the calendar should own the Events sheet</mark> and confirm any week the planner left out as an unexplained spike.`,
-    r.totals.unitsLost >= 1 ? `<b>The sales that will be lost.</b> ${int(r.totals.unitsLost)} units cannot be covered by any supplier in time. Decide whether to substitute, hold back marketing, or expedite outside these vendors.` : '',
-    `<b>Year-long buys.</b> Any single order that covers more than a few months of sales deserves a second look before the deposit goes out.`,
-  ])}</div>`;
+  $('notes-body').innerHTML = [
+    part('1. Plan for delays before they happen', [
+      `<b>Where delays happen.</b> A shipment runs late either when it ships or at the port. Knowing how late a lane runs at the start or the end of its route is a difference of weeks, and it changes the buying plan. <mark>The Delay history only records the real arrival, so the planner measures total lateness per lane</mark>: real arrival minus the quoted date.`,
+      `<b>Two seasons.</b> <mark>Lateness is read for two seasons only</mark>: orders that cross Lunar New Year (${day(lny)}) and the rest of the year. In reality there are likely more periods of delay variance, such as the peak shipping months before the holidays, typhoon season and port strikes.`,
+      `<b>Cover for late lanes.</b> Each order is counted on its quoted date plus cover for its lane: ${coverName} (${coverRange}). Warehouse space is kept free from the quoted date in case it lands on time. Up to 3 days late counts as on time, because the plan works in whole weeks.`,
+      r.cover.length ? `<b>Thin lanes borrow.</b> A lane with fewer than ${S.minDelayRows} past shipments in a season uses its origin's shipments to every warehouse.` : '',
+    ], [
+      r.cover.length ? `<b>Historical data is limited.</b> <mark>One Lunar New Year and a handful of shipments per lane.</mark> ${r.cover.filter((c) => c.pooled).length} of ${r.cover.length} lane-seasons borrow their origin's history. The cover is a fair reading of that history, not a forecast of this year's ports.` : '',
+      `<b>Lateness can change quickly.</b> A new carrier, a congested port or a tariff deadline can move it within weeks. The cover only catches up once those late shipments are added to the history.`,
+      `<b>The squeeze before Lunar New Year.</b> Only orders that crossed the holiday show up as late. A container quoted to land just before it is treated as a normal one, yet vessels fill up in January.`,
+      `<b>Cover is not free.</b> Planning for a late lane means more stock on hand and more cash tied up whenever the shipment lands on time.`,
+    ], [
+      `<b>How much cover to carry.</b> <mark>The cover level is a choice, not a fact</mark>: under Late shipments, compare the levels to see what each costs when shipments land on time and what it saves when they do not.`,
+      `<b>Keep the history current.</b> Add each shipment's real arrival to the Delay history when it lands. In production, record whether it was late leaving or late at the port, so the two can be planned for separately.`,
+    ]),
+    part('2. React when a delay hits', [
+      `<b>Where notices come from.</b> Here a delay is a row on the Delay notices sheet. <mark>In production you will need to see all confirmed orders and be able to add a delay to any of them</mark> as notices come in.`,
+      `<b>New dates.</b> A new date from the carrier is taken as given. A held shipment with no date is assumed to be as late as the worst that lane has run.`,
+      `<b>Several delays at once.</b> <mark>Each notice starts from the plan accepted for the one before it, so each decision affects the ones below it.</mark> They are worked in the order they are listed on the Delay notices sheet. In reality, delays arrive one at a time.`,
+      `<b>What each notice shows.</b> What runs short, where, when and by how many units; the responses and what each costs; the one recommended; and which customer orders are affected.`,
+      `<b>What a response can change.</b> Only the late shipment's products, and only orders placed before the late stock lands. The rest of the plan stays as it is.`,
+      `<b>Customers.</b> ${pct(r.read.waitPct)} of customers wait for late stock and are served when it lands; ${pct(1 - r.read.waitPct)} are lost.`,
+    ], [
+      `<b>No customer order list.</b> The workbook has no orders, so <mark>the customer orders affected are counts per week, not named orders</mark>. Production needs the order system connected to say who to contact.`,
+      `<b>Delays come in clusters.</b> A late container often means the next one on that lane is late too. Each notice is handled on its own, so the plan does not expect a second delay.`,
+      `<b>Order changes may not be possible.</b> A response can drop or resize a planned container order, but by then the deposit may be paid or the goods already built. The vendor may refuse or charge for the change.`,
+      `<b>The wait share is one number.</b> For a long delay, or during a sale, fewer customers will wait than the ${pct(r.read.waitPct)} assumed.`,
+    ], [
+      `<b>Which response.</b> <mark>When the responses are within ${money(S.optionMargin)} of each other, the tool defaults to the one with the fewest changes.</mark> That gap is inside the planner's precision. A person should review the choice to make sure it makes sense.`,
+      held.length ? `<b>A date for held shipments.</b> ${esc(held.map((n) => `${n.vendor} to ${n.to}`).join(', '))} has no date, so the plan assumes ${day(held[0].eta)}. Chase the carrier and enter a real date; the notice shows what sooner and later are worth.` : '',
+      `<b>Telling customers.</b> Who contacts the affected customers, when, and what they are offered: wait, a substitute or a refund.`,
+      `<b>Container changes.</b> Confirm with the vendor before dropping or resizing a container order.`,
+    ]),
+    part('3. Known sales events', [
+      `<b>A clean baseline.</b> Demand for upcoming events sits on top of a clean baseline: <mark>the average of the last ${S.forecastWeeks} everyday weeks</mark>. Event weeks, one-off orders and stockout weeks are left out of it, not capped.`,
+      r.events.length ? `<b>Event lifts.</b> Each event on the Events sheet multiplies that baseline in every planning week it touches, even by a day. A hot-buy product uses its own lift. Overlapping events do not stack: the bigger lift applies. Together they add ${int(sum(r.events.map((e) => e.units)))} units.` : '',
+      `<b>Full price.</b> Event sales are counted at the normal selling price. Discounts are not on the Events sheet, so profit in an event week reads high.`,
+      `<b>No dip afterwards.</b> Customers who buy early because of a sale are not taken off the weeks after it.`,
+    ], [
+      `<b>A flat baseline.</b> <mark>In production the baseline should not be flat.</mark> It should follow the weekly history, with each event week replaced by the likely sales for that week if the event had not taken place.`,
+      `<b>Lifts are estimates.</b> The plan buys for each lift as if it were certain. Use the demand setting to see what a miss costs.`,
+      `<b>Short events count as whole weeks.</b> A two-day event lifts its whole week, so it can overstate demand.`,
+      `<b>Running out costs more during a sale.</b> Deal buyers are less likely to wait for stock.`,
+    ], [
+      `<b>Flat or weekly baseline.</b> Whether base predicted sales should adjust for the weekly historical data or remain a constant flat average.`,
+      `<b>Own the Events sheet.</b> <mark>Someone who knows the calendar should set each event's dates and lift</mark>, and confirm any week the planner left out as an unexplained spike.`,
+    ]),
+  ].join('');
 }
 
 // ── How the plan is calculated (Settings) ─────────────────────────────────────
