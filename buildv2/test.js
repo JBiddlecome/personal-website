@@ -59,7 +59,10 @@ const settings = process.argv[3] ? JSON.parse(process.argv[3]) : {};
     const v = r.vendors.find((x) => x.id === a.vendor);
     const cube = a.lines.reduce((s, x) => s + x.qty * r.products.find((p) => p.id === x.product).cube, 0);
     for (const x of a.lines) assert.ok(Number.isInteger(x.qty) && x.qty > 0, 'whole units');
-    if (a.kind === 'transfer') continue;
+    if (a.kind === 'transfer') { // whole pallets: a slow warehouse gets a full pallet or none, never a sliver
+      for (const x of a.lines) assert.ok(x.qty % r.products.find((p) => p.id === x.product).perPallet === 0, `transfer of ${x.qty} ${x.product} is whole pallets`);
+      continue;
+    }
     for (const x of a.lines) assert.ok(v.supplies.includes(x.product), `${a.vendor} sells ${x.product}`);
     if (v.container) {
       assert.ok(a.containers >= 1 && cube <= a.containers * v.container, `${a.vendor} load fits its containers`);

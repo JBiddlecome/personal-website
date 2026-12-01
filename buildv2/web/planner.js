@@ -465,9 +465,10 @@
     const bounds = [];
     const ints = []; // whole-number decisions inside the horizon: { name, week }
     // Whole loads: LTL is priced per pallet so it ships in full pallets; everything else ships in whole units.
-    const wholeLoads = (q, size, s, tag, roundUp) => {
+    // A transfer (lane, max pallets) is a lump like a container: solve picks a whole pallet now or rests the lane.
+    const wholeLoads = (q, size, s, tag, roundUp, transfer) => {
       if (s > R) return;
-      ints.push({ name: `P${tag}`, week: s, kind: 'pallet', roundUp });
+      ints.push(transfer ? { name: `P${tag}`, week: s, kind: 'transfer', ...transfer } : { name: `P${tag}`, week: s, kind: 'pallet', roundUp });
       con([[1, q], [-size, `P${tag}`]], '=', 0);
     };
     const fmt = (n) => String(+n.toFixed(6));
@@ -525,8 +526,9 @@
         flowAt(p.id, k.from, s).push([1, x]);
         flowAt(p.id, k.to, s + weeks).push([-1, x]);
         obj.push([-k.perPallet / p.perPallet, x]);
-        wholeLoads(x, p.perPallet, s, x, false);
-        if (s <= R && !open(p, s)) bounds.push(` P${x} <= ${Math.ceil((was[`${k.from}>${k.to}|${p.id}|${s}`] || 0) / p.perPallet)}`);
+        const max = s <= R && !open(p, s) ? Math.ceil((was[`${k.from}>${k.to}|${p.id}|${s}`] || 0) / p.perPallet) : Infinity;
+        wholeLoads(x, p.perPallet, s, x, false, { lane: `T${ki}_${pi(p)}`, max });
+        if (max < Infinity) bounds.push(` P${x} <= ${max}`);
       }
     });
 
@@ -567,10 +569,11 @@
   // profit and the search has to rule every such variant out. The fractional version of the model, though, solves
   // in a few milliseconds. So the plan is built the way a buyer would build it, one week at a time:
   //   1. Solve with everything fractional. This is also an upper bound on profit that no real plan can beat.
-  //   2. In the current week, find each lane that wants part of a container (or less than its order minimum).
-  //      Solve twice: once committed to a whole container now (which must be filled), once with that lane left
-  //      alone for the next few weeks. Keep whichever earns more over the whole horizon.
-  //   3. Round the week's LTL loads to whole pallets, lock the week, move on.
+  //   2. In the current week, find each lane that wants part of a container, part of a transfer pallet, or less
+  //      than its order minimum. Solve twice: once committed to one more whole lump now, once with that lane left
+  //      alone for the next few weeks. Keep whichever earns more over the whole horizon. (Rounding a transfer to
+  //      the nearest pallet instead let a slow warehouse go empty for months: it only ever wanted a sliver a week.)
+  //   3. Round the week's supplier LTL loads up to whole pallets, lock the week, move on.
   // test.js prints how far the finished plan sits under the bound from step 1.
   function solve(highs, M, S, use) {
     const model = highs.createModel({ format: 'lp', data: M.lp });
@@ -593,16 +596,16 @@
       const lumps = M.ints.filter((v) => v.kind !== 'pallet');
       const sameLane = (v, from, to) => lumps.filter((x) => x.kind === v.kind && x.lane === v.lane && x.week >= from && x.week < to);
       // How much of a whole lump the current solution wants: a fraction of a container, or of a minimum order.
-      const want = (v) => (v.kind === 'container' ? val(v.name) : v.units.reduce((t, q) => t + val(q), 0) / v.min);
+      const want = (v) => (v.kind !== 'flag' ? val(v.name) : v.units.reduce((t, q) => t + val(q), 0) / v.min);
 
       for (let week = 1; week <= M.R; week++) {
         const here = M.ints.filter((v) => v.week === week);
         for (;;) {
-          const open = here.filter((v) => v.kind !== 'pallet' && !v.done && want(v) % 1 > 0.01 && want(v) % 1 < 0.999 && (v.kind === 'container' || want(v) < 1));
+          const open = here.filter((v) => v.kind !== 'pallet' && !v.done && want(v) % 1 > 0.01 && want(v) % 1 < 0.999 && (v.kind !== 'flag' || want(v) < 1));
           if (!open.length) break;
           const pick = open.reduce((m, v) => (want(v) % 1 > want(m) % 1 ? v : m));
           pick.done = true;
-          const down = pick.kind === 'container' ? Math.floor(want(pick)) : 0;
+          const down = pick.kind !== 'flag' ? Math.floor(want(pick)) : 0;
           fix(pick.name, down + 1);
           const committed = run();
           // The alternative: no (extra) lump now. With none at all, the lane also rests for the next few weeks,
@@ -614,7 +617,7 @@
             for (const v of rest) v.done = true;
             now = skipped;
           } else {
-            for (const v of rest) if (v !== pick) fix(v.name, 0, v.kind === 'container' ? Infinity : 1);
+            for (const v of rest) if (v !== pick) fix(v.name, 0, v.kind === 'flag' ? 1 : v.kind === 'transfer' ? v.max : Infinity);
             fix(pick.name, down + 1);
             now = committed;
           }
@@ -626,7 +629,7 @@
         now = run() || now;
         // Pallets from a supplier round up: the spare units are simply used a week later, while rounding down loses
         // sales. Transfers round to the nearest pallet, so a small top-up does not pay for a mostly empty one.
-        const pallets = here.filter((v) => v.kind === 'pallet');
+        const pallets = here.filter((v) => v.kind === 'pallet' || v.kind === 'transfer'); // transfers are whole by now, bar float noise
         for (const v of pallets) fix(v.name, v.roundUp ? Math.ceil(val(v.name) - 0.01) : Math.round(val(v.name)));
         let next = run();
         if (!next) { // a rounded-up transfer asked for stock that is not there: round transfers down instead
