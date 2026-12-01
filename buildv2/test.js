@@ -66,7 +66,8 @@ const settings = process.argv[3] ? JSON.parse(process.argv[3]) : {};
     for (const x of a.lines) assert.ok(v.supplies.includes(x.product), `${a.vendor} sells ${x.product}`);
     if (v.container) {
       assert.ok(a.containers >= 1 && cube <= a.containers * v.container, `${a.vendor} load fits its containers`);
-      assert.ok(cube >= a.containers * v.container * 0.95, `${a.vendor} containers are full (${cube} cu ft in ${a.containers})`);
+      const lane = r.lanes.find((l) => l.vendor === a.vendor && l.to === a.to);
+      assert.ok(cube >= a.containers * Math.min(r.settings.minFill * v.container, lane.effCube) - 1e-6, `${a.vendor} containers meet the minimum fill (${cube} cu ft in ${a.containers})`);
     }
     if (v.minUnits) assert.ok(a.lines.reduce((s, x) => s + x.qty, 0) >= v.minUnits, `${a.vendor} minimum order met`);
   }

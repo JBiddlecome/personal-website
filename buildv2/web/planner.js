@@ -406,7 +406,7 @@
       return {
         index, vendor: v, to: l.to, per: l.per, cost: l.cost, leadDays, leadWeeks: quotedWeeks, quotedWeeks, late, products,
         weeksAt: (s) => quotedWeeks + late[s], cashAt: (s) => cash(7 * late[s]),
-        container: v.container, effCube, minUnits: v.minUnits, cashShare: cash(0), shipLagDays: v.container ? Math.max(0, leadDays - transit) : 0,
+        container: v.container, effCube, minLoad: v.container ? Math.min(S.minFill * v.container, effCube) : 0, minUnits: v.minUnits, cashShare: cash(0), shipLagDays: v.container ? Math.max(0, leadDays - transit) : 0,
         unitCost: (p) => p.cost * v.mult,
         unitFreight: (p) => (l.per === 'pallet' ? l.cost / p.perPallet : l.per === 'cuft' ? l.cost * p.cube : 0),
       };
@@ -507,7 +507,7 @@
           if (s <= R) ints.push({ name: n, week: s, kind: 'container', lane: l.index }); // whole containers inside the horizon; beyond it the count may be fractional
           obj.push([-l.cost, n]);
           con([...q.map(([p, name]) => [p.cube, name]), [-l.effCube, n]], '<=', 0);
-          con([...q.map(([p, name]) => [p.cube, name]), [-Math.min(S.minFill * l.container, l.effCube), n]], '>=', 0);
+          con([...q.map(([p, name]) => [p.cube, name]), [-l.minLoad, n]], '>=', 0);
           for (const [p, name] of q) con([[1, name], [-Math.floor(l.container / p.cube), n]], '<=', 0);
         } else if (l.minUnits && s <= R) {
           const y = `Y_${l.index}_${s}`; // 1 if an order is placed this week
@@ -667,6 +667,11 @@
           for (let more = true; more;) {
             more = false;
             for (const i of order) if (l.products[i].cube <= room() && qty[i] < Math.floor(l.container / l.products[i].cube) * containers) { qty[i]++; more = true; break; }
+          }
+          // Rounding down can leave the load a unit under the minimum fill: add one more unit until it is met.
+          for (let more = true; more && planned - room() < containers * l.minLoad - 1e-6;) {
+            more = false;
+            for (const i of order) if (planned - room() + l.products[i].cube <= containers * l.effCube && qty[i] < Math.floor(l.container / l.products[i].cube) * containers) { qty[i]++; more = true; break; }
           }
         } else {
           qty = raw.map(Math.round); // already whole: the solver fixed these as whole pallets or units
