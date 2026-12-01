@@ -29,6 +29,7 @@
   <nav class="side" id="side" aria-label="Sections" hidden>
     <a href="#overview">Overview</a>
     <a href="#buying-plan">Buying Plan</a>
+    <a href="#sales">Sales</a>
     <a href="#delays">Late shipments</a>
     <a href="#warehouses">Warehouse space</a>
     <a href="#risks">Assumptions and risks</a>
@@ -60,7 +61,11 @@
             <output id="week-label" for="week-slider"></output>
           </div>
           <div class="map-wrap"><svg id="map-svg" role="img" aria-label="Map of shipments from suppliers to the three warehouses"></svg></div>
-          <div class="legend" id="map-legend"></div>
+          <details class="lead-times">
+            <summary>Vendor Lead Time</summary>
+            <div class="table-wrap"><table class="moving" id="lead-table"></table></div>
+            <p class="section-note" id="lead-note"></p>
+          </details>
           <div class="map-focus" id="map-focus" role="status"></div>
           <div class="table-wrap"><table class="moving" id="moving-table"></table></div>
         </section>
@@ -123,6 +128,23 @@
         </section>
       </div>
 
+      <!-- Sales: units sold from the history, then the forecast the plan buys for, with event lifts marked -->
+      <div class="view" id="sales" hidden>
+        <section id="sales-section">
+          <h2>Sales</h2>
+          <p class="section-note">Units sold each week from the sales history, then the forecast for the 26 planning weeks: the everyday baseline, plus the extra units each sales event adds (orange). The forecast is what customers are expected to want; hover a week to see how much of it the plan can fill. "Demand vs forecast" under Buying Plan scales it.</p>
+          <div class="filters" id="sales-filters"></div>
+          <div class="chart" id="sales-chart"></div>
+          <div class="table-wrap"><table class="stock" id="sales-table"></table></div>
+        </section>
+
+        <section id="events">
+          <h2>Sales events</h2>
+          <p class="section-note">From the Events sheet. In every planning week an event touches, demand is the everyday baseline times the lift; a hot-buy product uses its own lift. Where two events overlap the bigger lift applies. Past events on the sheet take their weeks out of the baseline.</p>
+          <div class="table-wrap"><table class="moving" id="events-table"></table></div>
+        </section>
+      </div>
+
       <!-- Late shipments: report a delay, pick a response, and the cover the plan carries -->
       <div class="view" id="delays" hidden>
         <section id="shipments">
@@ -182,12 +204,6 @@
           <h2>Stock and forecast by product</h2>
           <p class="section-note">The line is planned stock at the end of each week. The dashed line is the safety buffer. Red marks are weeks with lost sales. Bars are the weekly sales history the baseline is built from; outlined bars are weeks left out of it.<span id="stock-out-note"></span></p>
           <div class="table-wrap"><table class="stock" id="stock-table"></table></div>
-        </section>
-
-        <section id="events">
-          <h2>Sales events</h2>
-          <p class="section-note">From the Events sheet. In every planning week an event touches, demand is the everyday baseline times the lift; a hot-buy product uses its own lift. Where two events overlap the bigger lift applies. Past events on the sheet take their weeks out of the baseline.</p>
-          <div class="table-wrap"><table class="moving" id="events-table"></table></div>
         </section>
       </div>
 

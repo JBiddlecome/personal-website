@@ -13,7 +13,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // Categorical order from a palette checked for color-blind separation; assigned by vendor position, never re-used.
 const PALETTE = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 
-const state = { sheets: null, name: '', edited: false, settings: {}, result: null, hidden: new Set(), openWeeks: new Set(), tab: null, day: 0, playing: false, runId: 0, watch: null, timer: null, cover: null, coverId: 0, ship: null, jump: null };
+const state = { sheets: null, name: '', edited: false, settings: {}, result: null, hidden: new Set(), salesHidden: new Set(), salesWh: '', openWeeks: new Set(), tab: null, day: 0, playing: false, runId: 0, watch: null, timer: null, cover: null, coverId: 0, ship: null, jump: null };
 const worker = new Worker('/buildv2/worker.js');
 
 // ── Loading and running ───────────────────────────────────────────────────────
@@ -322,13 +322,33 @@ function renderMap(r) {
     + Object.values(origins).map((o) => `<circle cx="${o.at.x}" cy="${o.at.y}" r="4" fill="#fff" stroke="#131a2b" stroke-width="1.5"/>`
       + `<text x="${o.at.x + 9 * o.at.side}" y="${o.at.y + o.at.dy}" text-anchor="${o.at.side > 0 ? 'start' : 'end'}">${esc(o.vendors.join(', '))} <tspan class="sub">${esc(o.name)}</tspan></text>`).join('')
     + '<g id="map-live"></g>';
-  $('map-legend').innerHTML = [...new Set(ships.filter((s) => !s.transfer).map((s) => s.a.vendor))].map((id) => {
-    const v = r.vendors.find((x) => x.id === id);
-    return `<span>${chip(r, { kind: 'order', vendor: id })} <span class="muted">${esc(v.origin)}, ${v.leadDays} days</span></span>`;
-  }).join('') + (ships.some((s) => s.transfer) ? '<span><span class="chip transfer"><i></i>Transfer</span> <span class="muted">between warehouses</span></span>' : '');
+  $('lead-note').innerHTML = `Dot: typical delay for an order placed that week. Bar: 1 in 10 to 9 in 10 of past shipments from the same origin in the same season (Lunar New Year inside the order-to-arrival window, or not).`
+    + (ships.some((s) => s.transfer) ? ' <span class="chip transfer"><i></i>Transfer</span> dashed routes on the map move stock between warehouses.' : '');
   $('week-slider').max = r.weeks * 7;
   state.day = Math.min(state.day, r.weeks * 7);
   drawDay(true);
+}
+// Vendor Lead Time panel: for an order placed the week the map shows, the season it falls in decides the delay.
+function renderLeadTimes(r, start) {
+  const lny = r.settings.lunarNewYear || [];
+  const rows = (r.leadTimes || []).map((lt) => {
+    const end = new Date(Date.parse(start) + lt.leadDays * DAY).toISOString().slice(0, 10);
+    const peak = lt.affected && lny.some((x) => x >= start && x <= end);
+    return { lt, peak, s: peak ? lt.peak : lt.normal };
+  });
+  const max = Math.max(7, ...rows.flatMap((x) => [x.lt.normal.hi, x.lt.peak.hi])); // one scale for every vendor and week, so bars compare
+  const at = (days) => `${(100 * Math.max(0, days) / max).toFixed(1)}%`;
+  const days = (n) => `${Math.round(n)} day${Math.round(n) === 1 ? '' : 's'}`;
+  $('lead-table').innerHTML = `<thead><tr><th>Vendor</th><th class="num">Standard lead</th><th class="num">Average delay</th><th>Ordered week of ${day(start)} <span class="muted">(scale 0 to ${Math.round(max)} days)</span></th></tr></thead><tbody>`
+    + rows.map(({ lt, peak, s }) => {
+      const v = r.vendors.find((x) => x.id === lt.id);
+      const predicted = s.n
+        ? `<span class="range${peak ? ' peak' : ''}"><span class="bar" style="left:${at(s.lo)};width:calc(${at(s.hi)} - ${at(s.lo)})"></span><span class="mid" style="left:${at(s.typical)};--c:${vendorColor(r, lt.id)}"></span></span>`
+          + `${days(s.typical)} <span class="muted">(${Math.round(Math.max(0, s.lo))} to ${days(s.hi)}, ${s.n} shipments)</span>${peak ? '<span class="tag bad-tag">Lunar New Year</span>' : ''}`
+        : '<span class="muted">No delay history</span>';
+      return `<tr><td>${chip(r, { kind: 'order', vendor: lt.id })} <span class="muted">${esc(v.origin)}</span></td><td class="num">${lt.leadDays} days</td>`
+        + `<td class="num">${lt.n ? `${days(lt.avg)} <span class="muted">(${lt.n})</span>` : '<span class="muted">none</span>'}</td><td class="predict">${predicted}</td></tr>`;
+    }).join('') + '</tbody>';
 }
 function drawDay(withTable) {
   const r = state.result;
@@ -336,6 +356,7 @@ function drawDay(withTable) {
   const week = Math.min(r.weeks, Math.floor(d / 7) + 1);
   $('week-slider').value = d;
   $('week-label').textContent = `Week ${week} of ${r.weeks}, ${day(new Date(Date.parse(r.today) + Math.floor(d) * DAY).toISOString().slice(0, 10), true)}`;
+  renderLeadTimes(r, r.weekStarts[week - 1]);
   // A followed shipment (picked in the table) is the only one drawn, and its route is the only one not faded.
   const sel = mapState.ships.find((s) => s.id === mapState.selected) || null;
   if (!sel) mapState.selected = null;
@@ -424,7 +445,8 @@ $('play-btn').addEventListener('click', () => {
   const step = (now) => {
     if (!state.playing) return;
     const before = Math.floor(state.day / 7);
-    state.day = Math.min(max, state.day + (now - last) / 1000 * 12); // 12 plan-days a second
+    // The first frame's timestamp can be earlier than the click, so never step backwards (below day 0).
+    state.day = Math.min(max, state.day + Math.max(0, now - last) / 1000 * 12); // 12 plan-days a second
     last = now;
     drawDay(Math.floor(state.day / 7) !== before);
     if (state.day >= max) { state.playing = false; $('play-btn').textContent = 'Play'; drawDay(true); return; }
@@ -524,6 +546,119 @@ function renderEvents(r) {
       + `<td class="num">×${e.lift}</td><td>${e.hot ? `${esc(e.hot)} ×${e.hotLift}` : ''}</td><td class="num">${int(e.units)}</td></tr>`).join('')
       || '<tr><td colspan="7" class="muted">The workbook has no Events sheet, so demand is the everyday baseline in every week.</td></tr>') + '</tbody>';
 }
+
+// ── Sales: the history, then the forecast, for the warehouse and products picked ──
+// Stacked weekly bars; each week is { parts: [[units, class]], tip }. Hover works like lineChart (one tip per bar).
+function barChart({ weeks, split, labels, xLabels, w, h, pad }) {
+  const n = weeks.length;
+  // Labels that would overlap go on a new row above the bars (width guessed from the 11px font).
+  const ends = [];
+  const placed = (labels || []).map(([i, text]) => {
+    const width = text.length * 6.2;
+    const x0 = Math.min(pad.l + (w - pad.l - pad.r) / n * i, w - width);
+    let row = ends.findIndex((end) => end < x0);
+    if (row < 0) row = ends.push(0) - 1;
+    ends[row] = x0 + width + 8;
+    return { x0, row, text };
+  });
+  pad = { ...pad, t: pad.t + 14 * ends.length };
+  h += 14 * ends.length;
+  const top = Math.max(...weeks.map((b) => sum(b.parts.map((p) => p[0])))) * 1.08 || 1;
+  const step = (w - pad.l - pad.r) / n;
+  const cx = (i) => pad.l + step * (i + 0.5);
+  const y = (v) => pad.t + (1 - v / top) * (h - pad.t - pad.b);
+  const bw = Math.max(1, step * 0.75);
+  let s = `<svg viewBox="0 0 ${w} ${h}" class="hover" data-x0="${cx(0)}" data-x1="${cx(n - 1)}" data-w="${w}" data-tips="${esc(JSON.stringify(weeks.map((b) => b.tip)))}">`;
+  weeks.forEach((b, i) => {
+    let base = 0;
+    for (const [v, cls] of b.parts) {
+      if (v > 0) s += `<rect class="${cls}" x="${(cx(i) - bw / 2).toFixed(1)}" y="${y(base + v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(base) - y(base + v)).toFixed(1)}"/>`;
+      base += v;
+    }
+  });
+  s += `<line class="axis" x1="${pad.l}" x2="${w - pad.r}" y1="${y(0)}" y2="${y(0)}"/>`;
+  if (split) s += `<line class="ref" x1="${pad.l + step * split}" x2="${pad.l + step * split}" y1="${pad.t}" y2="${y(0)}"/>`;
+  for (const l of placed) s += `<text class="tick ev" x="${l.x0.toFixed(1)}" y="${pad.t - 8 - 14 * l.row}">${esc(l.text)}</text>`;
+  if (xLabels) {
+    for (const [i, text] of xLabels) s += `<text class="tick" x="${cx(i)}" y="${h - 4}" text-anchor="middle">${esc(text)}</text>`;
+    s += `<text class="tick" x="${pad.l - 6}" y="${y(0) + 4}" text-anchor="end">0</text><text class="tick" x="${pad.l - 6}" y="${y(top / 1.08) + 4}" text-anchor="end">${int(top / 1.08)}</text>`;
+  }
+  return s + `<line class="cursor" y1="${pad.t}" y2="${y(0)}" visibility="hidden"/></svg>`;
+}
+
+function renderSales(r) {
+  const H = r.historyWeeks.length;
+  const qty = (v) => (v < 10 ? v.toFixed(1) : int(v));
+  // Sales history per product and warehouse, lined up on the latest week.
+  const hist = (k) => { const h = r.forecast[k].history; return r.historyWeeks.map((_, i) => h[i - (H - h.length)] || 0); };
+  const ahead = (k) => r.series[k].slice(0, r.weeks).map((x, t) => {
+    const base = r.forecast[k].weekly;
+    return { base: Math.min(x.demand, base), lift: Math.max(0, x.demand - base), sold: x.sold, why: x.demand > base + 1e-9 ? r.forecast[k].liftWhy[t] : '' };
+  });
+  // The bars for any set of product|warehouse keys, summed.
+  const bars = (keys) => {
+    const past = keys.map(hist);
+    const next = keys.map(ahead);
+    const weeks = r.historyWeeks.map((d, i) => {
+      const v = sum(past.map((h) => h[i]));
+      const out = keys.length === 1 ? r.forecast[keys[0]].out[i - (H - r.forecast[keys[0]].history.length)] : null;
+      return { parts: [[v, 'sold']], tip: `Week ending ${day(d)}\n${int(v)} sold${out ? `\nLeft out of the baseline: ${out}` : ''}` };
+    }).concat(r.weekStarts.map((d, t) => {
+      const base = sum(next.map((x) => x[t].base));
+      const lift = sum(next.map((x) => x[t].lift));
+      const sold = sum(next.map((x) => x[t].sold));
+      const event = [...new Set(next.map((x) => x[t].why).filter(Boolean))].join(', ');
+      return { parts: [[base, 'fc'], [lift, 'lift']], event,
+        tip: `Week of ${day(d)}\nForecast ${qty(base + lift)}${lift > 0.05 ? `: ${qty(base)} everyday + ${qty(lift)} from ${event}` : ''}${sold < base + lift - 0.05 ? `\nThe plan can fill ${qty(sold)}` : ''}` };
+    }));
+    return { weeks, sold: sum(past.flat()), fc: sum(next.flat().map((x) => x.base + x.lift)), lift: sum(next.flat().map((x) => x.lift)) };
+  };
+
+  const products = r.products.filter((p) => !state.salesHidden.has(p.id));
+  const places = r.warehouses.filter((w) => !state.salesWh || w.name === state.salesWh);
+  const keys = products.flatMap((p) => places.map((w) => `${p.id}|${w.name}`));
+  $('sales-filters').innerHTML = `<label>Warehouse <select id="sales-wh"><option value="">All warehouses</option>${r.warehouses.map((w) => `<option${state.salesWh === w.name ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label><span class="gap"></span>`
+    + r.products.map((p) => `<button type="button" data-product="${esc(p.id)}" title="${esc(p.desc)}" aria-pressed="${!state.salesHidden.has(p.id)}">${esc(p.id)}</button>`).join('')
+    + '<span class="gap"></span><button type="button" data-set="all">All products</button><button type="button" data-set="none">None</button>';
+  if (!keys.length) {
+    $('sales-chart').innerHTML = '<p>Pick at least one product.</p>';
+    $('sales-table').innerHTML = '';
+    return;
+  }
+
+  const total = bars(keys);
+  const dates = r.historyWeeks.concat(r.weekStarts);
+  // Each event named once, over the first week it lifts.
+  const seen = new Set();
+  const labels = (weeks) => weeks.flatMap((b, i) => (b.event ? b.event.split(', ') : []).filter((name) => !seen.has(name) && seen.add(name)).map((name) => [i, name]));
+  const title = `${products.length === r.products.length ? 'All products' : products.map((p) => p.id).join(', ')} at ${places.length === 1 ? places[0].name : 'all warehouses'}`;
+  $('sales-chart').innerHTML = `<h3>${esc(title)}</h3><p>${int(total.sold)} sold in the last ${H} weeks. Forecast ${int(total.fc)} over the next ${r.weeks} weeks, ${int(total.lift)} of them from sales events.`
+    + '<span class="sales-key"><i class="sold"></i>Sold<i class="fc"></i>Forecast, everyday<i class="lift"></i>Added by a sales event</span></p>'
+    + barChart({ weeks: total.weeks, split: H, labels: labels(total.weeks), w: 900, h: 240, pad: { l: 44, r: 8, t: 8, b: 22 },
+      xLabels: dates.map((d, i) => [i, day(d)]).filter(([i]) => (i - H) % 4 === 0) });
+
+  let html = `<thead><tr><th>Warehouse</th><th class="num">Sold, ${H} weeks</th><th class="num">Average a week</th><th class="num">Baseline a week</th><th class="num">Forecast, ${r.weeks} weeks</th><th class="num">From events</th><th>Sold, then forecast</th></tr></thead><tbody>`;
+  for (const p of products) {
+    html += `<tr class="group"><td colspan="7">${esc(p.id)} ${esc(p.desc)}</td></tr>`;
+    for (const w of places) {
+      const b = bars([`${p.id}|${w.name}`]);
+      html += `<tr><td>${esc(w.name)}</td><td class="num">${int(b.sold)}</td><td class="num">${(b.sold / H).toFixed(1)}</td><td class="num">${r.forecast[`${p.id}|${w.name}`].weekly.toFixed(1)}</td>`
+        + `<td class="num">${int(b.fc)}</td><td class="num">${b.lift >= 0.5 ? int(b.lift) : ''}</td>`
+        + `<td class="spark">${barChart({ weeks: b.weeks, split: H, w: 300, h: 46, pad: { l: 2, r: 2, t: 4, b: 4 } })}</td></tr>`;
+    }
+  }
+  $('sales-table').innerHTML = html + '</tbody>';
+}
+$('sales-filters').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const id = b.dataset.product;
+  if (b.dataset.set === 'all') state.salesHidden.clear();
+  else if (b.dataset.set === 'none') state.result.products.forEach((p) => state.salesHidden.add(p.id));
+  else if (state.salesHidden.has(id)) state.salesHidden.delete(id); else state.salesHidden.add(id);
+  renderSales(state.result);
+});
+$('sales-filters').addEventListener('change', (e) => { state.salesWh = e.target.value; renderSales(state.result); });
 
 // ── Late shipments: notices and responses, shipments on the way, lane cover ───
 const NOTICE_SHEET = /^delay\s*notice/i;
@@ -1066,6 +1201,7 @@ function render() {
   renderMap(r);
   renderSpace(r);
   renderStock(r);
+  renderSales(r);
   renderEvents(r);
   renderDelays(r);
   renderNotes(r);

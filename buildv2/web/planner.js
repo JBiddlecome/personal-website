@@ -294,7 +294,7 @@
     const sample = (vendor, warehouse, isPeak) => {
       const all = rows.filter((r) => r.origin === origin(vendor) && peak(r.vendor, r.ordered, r.quoted) === isPeak);
       const own = all.filter((r) => r.warehouse === warehouse);
-      const use = own.length >= S.minDelayRows ? own : all;
+      const use = warehouse && own.length >= S.minDelayRows ? own : all; // no warehouse = the whole origin
       return { own: own.length, pooled: use !== own, days: use.map((r) => r.late).sort((a, b) => a - b) };
     };
     // Weeks late for a shipment at share q of its lane's history. q null = as quoted. q can be a function of the
@@ -305,7 +305,7 @@
       const u = typeof q === 'function' ? q(`${origin(vendor)}|${warehouse}|${isPeak}`) : q;
       return Math.max(0, Math.round(quantile(sample(vendor, warehouse, isPeak).days, u) / 7));
     };
-    return { late, sample, origin, affected: (vendor) => affected.has(origin(vendor)) };
+    return { late, sample, origin, rows, affected: (vendor) => affected.has(origin(vendor)) };
   }
   // When stock on the way is counted on: the date quoted now, or the first quoted date plus its lane's cover if
   // that is later. (A delay notice's new date already includes the lateness, so cover is not added on top.)
@@ -1048,6 +1048,12 @@
       rows, totals: sim.totals, series: sim.series, space: sim.space, warnings: sim.warnings, baseline: baseline.totals,
       committed: { goods: sum(actions.map((a) => a.money.goods)), freight: sum(actions.map((a) => a.money.freight)) },
       before, notices, shipments: Object.values(shipments), cover: Object.values(cover).flat(),
+      // Per vendor: its own average lateness, and the spread of its origin's past shipments in each season (map panel).
+      leadTimes: D.vendors.map((v) => {
+        const own = D.delays.rows.filter((x) => x.vendor === v.id).map((x) => x.late);
+        const season = (peak) => { const s = D.delays.sample(v.id, null, peak).days; return { n: s.length, lo: quantile(s, 0.1), typical: quantile(s, 0.5), hi: quantile(s, 0.9) }; };
+        return { id: v.id, leadDays: v.leadDays, n: own.length, avg: own.length ? mean(own) : null, affected: D.delays.affected(v.id), normal: season(false), peak: season(true) };
+      }),
       events: D.events.map((e) => {
         const weeks = new Set();
         let units = 0;
