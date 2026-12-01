@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Buying planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/buildv2/styles.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in">
+    <strong class="brand">Buying planner</strong>
+    <span class="source" id="source">No workbook loaded</span>
+    <span class="status" id="status" role="status"></span>
+    <div class="bar-actions">
+      <button type="button" id="watch-btn" title="Pick the workbook on this computer. The plan re-runs every time you save it in Excel.">Watch a workbook file</button>
+      <label class="button" for="file-input">Upload a workbook</label>
+      <input type="file" id="file-input" accept=".xlsx" hidden>
+      <a class="button" href="/buildv2/buildv2-code.zip" download>Download the code</a>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="side" id="side" aria-label="Sections" hidden>
+    <a href="#overview">Overview<small>Map, shipments and inputs</small></a>
+    <a href="#buying-plan">Buying plan<small>Summary, this week, week by week</small></a>
+    <a href="#delays">Late shipments<small>Delay notices, options and cover</small></a>
+    <a href="#warehouses">Warehouse space<small>Space, stock and sales events</small></a>
+    <a href="#risks">Assumptions and risks<small>And where a person decides</small></a>
+    <a href="#settings">Settings<small>Rates, rules and how the math works</small></a>
+  </nav>
+
+  <main id="main">
+    <section class="empty" id="empty" hidden>
+      <h1>Load the planner workbook</h1>
+      <p>Upload the planner workbook (.xlsx), or drop it anywhere on this page. The plan is built in your browser in a few seconds.</p>
+    </section>
+    <section class="problem" id="problem" hidden>
+      <h2>The workbook could not be planned</h2>
+      <ul id="problem-list"></ul>
+      <p>Fix these in the workbook and save it, or correct them under <a href="#inputs">Inputs</a>.</p>
+    </section>
+
+    <div id="report" hidden>
+      <!-- Overview: the map, what is moving, and the inputs -->
+      <div class="view" id="overview">
+        <section id="map">
+          <h2>Live shipments</h2>
+          <p class="section-note" id="rolled-note" hidden></p>
+          <div class="timeline">
+            <button type="button" id="prev-btn" aria-label="Back one week">&larr;</button>
+            <button type="button" id="play-btn" aria-label="Play the timeline">Play</button>
+            <button type="button" id="next-btn" aria-label="Forward one week">&rarr;</button>
+            <input type="range" id="week-slider" min="0" max="182" value="0" step="1" aria-label="Day in the plan">
+            <output id="week-label" for="week-slider"></output>
+          </div>
+          <div class="map-wrap"><svg id="map-svg" role="img" aria-label="Map of shipments from suppliers to the three warehouses"></svg></div>
+          <div class="legend" id="map-legend"></div>
+          <div class="map-focus" id="map-focus" role="status"></div>
+          <div class="table-wrap"><table class="moving" id="moving-table"></table></div>
+        </section>
+
+        <section id="inputs">
+          <div class="section-head">
+            <h2>Inputs</h2>
+            <div>
+              <button type="button" id="download-btn">Download this workbook</button>
+              <button type="button" id="save-btn" title="Store these inputs on the server so everyone who opens this page starts from them.">Save as the page's workbook</button>
+            </div>
+          </div>
+          <p class="section-note">Click any cell to update data. Sales history can be entered weekly to update weekly order forecasting.</p>
+          <div class="tabs" id="sheet-tabs" role="tablist"></div>
+          <div class="table-wrap"><table class="sheet" id="sheet-table"></table></div>
+        </section>
+      </div>
+
+      <!-- Buying plan: summary and what-if, this week's orders, the plan week by week -->
+      <div class="view" id="buying-plan" hidden>
+        <section class="lead" id="summary">
+          <h1 id="headline"></h1>
+          <p class="lead-text" id="lead-text"></p>
+          <table class="pnl" id="pnl"></table>
+          <form class="whatif" id="whatif">
+            <span class="whatif-title">Test the plan</span>
+            <label>Demand vs forecast
+              <select name="demandMult">
+                <option value="0.7">30% lower</option><option value="0.85">15% lower</option><option value="1" selected>As forecast</option>
+                <option value="1.15">15% higher</option><option value="1.3">30% higher</option>
+              </select>
+            </label>
+            <label>Safety buffer
+              <select name="serviceZ">
+                <option value="0">None</option><option value="1.28">Covers 90% of weeks</option><option value="1.65" selected>Covers 95% of weeks</option><option value="2.33">Covers 99% of weeks</option>
+              </select>
+            </label>
+            <label>Pre-built containers ready
+              <select name="pbReadyDays">
+                <option value="0" selected>As soon as the deposit is paid</option><option value="30">30 days after the deposit</option><option value="75">75 days after the deposit</option>
+              </select>
+            </label>
+          </form>
+        </section>
+
+        <section id="now">
+          <h2>Place these this week</h2>
+          <p class="section-note" id="now-note"></p>
+          <div id="now-list"></div>
+        </section>
+
+        <section id="plan">
+          <div class="section-head">
+            <h2>The buying plan</h2>
+            <button type="button" id="csv-btn">Download the plan as CSV</button>
+          </div>
+          <p class="section-note">Every order and transfer for the 26 weeks, by the Monday it has to be placed. Click a week to see what to buy from which supplier. "Lands" is the date the plan counts on: the supplier's quoted date plus that lane's cover for running late. Orders near the end land after the horizon; they are placed now because of the lead time.</p>
+          <div class="filters" id="filters"></div>
+          <div class="table-wrap"><table class="plan" id="plan-table"></table></div>
+        </section>
+      </div>
+
+      <!-- Late shipments: report a delay, pick a response, and the cover the plan carries -->
+      <div class="view" id="delays" hidden>
+        <section id="shipments">
+          <h2>Shipments on the way</h2>
+          <p class="section-note">Stock already ordered. When a supplier or carrier says a shipment is late, report it here: the plan is rebuilt around the new date and the ways to respond are costed below.</p>
+          <div class="table-wrap"><table class="moving" id="ship-table"></table></div>
+          <form class="delay-form" id="delay-form" hidden>
+            <strong id="delay-form-title"></strong>
+            <label>New arrival date <input type="date" name="eta"></label>
+            <label class="check"><input type="checkbox" name="held"> Held, no date given</label>
+            <label class="grow">Note <input type="text" name="note" maxlength="120" placeholder="What the carrier said"></label>
+            <button type="submit" class="primary">Add the notice and replan</button>
+            <button type="button" id="delay-form-cancel">Cancel</button>
+            <p class="form-error" id="delay-form-error" role="alert" hidden>Enter the new arrival date, or tick "Held, no date given".</p>
+          </form>
+        </section>
+
+        <section id="notices">
+          <div class="section-head">
+            <h2>Delay notices</h2>
+            <button type="button" id="responses-btn">Download the responses</button>
+          </div>
+          <p class="section-note" id="notice-note"></p>
+          <div id="notice-list"></div>
+        </section>
+
+        <section id="cover">
+          <h2>How late each lane runs</h2>
+          <p class="section-note">From the Delay history sheet: days between the quoted arrival and the real one. The plan counts on each order landing on its quoted date plus the cover below, and keeps warehouse space free from the quoted date in case it lands on time. Shipments ordered across Lunar New Year are their own season.</p>
+          <form class="whatif" id="cover-form">
+            <span class="whatif-title">Cover for late shipments</span>
+            <label>The plan counts on each lane running as late as
+              <select name="coverQ">
+                <option value="">Not at all: trust quoted dates</option><option value="0.5">Its typical shipment (half ran later)</option>
+                <option value="0.9" selected>9 in 10 of its past shipments</option><option value="1">The worst one seen</option>
+              </select>
+            </label>
+          </form>
+          <div class="table-wrap"><table class="moving" id="cover-table"></table></div>
+          <h3 class="sub">What carrying that cover costs</h3>
+          <p class="section-note">Rebuilds the plan at each cover level (delay notices left out), then replays each plan unchanged with shipments landing as quoted, typically late and badly late, and in 200 random replays drawn from the history. Nobody re-plans inside a replay, so lateness looks a little dearer than it would be in practice, for every row alike.</p>
+          <button type="button" id="cover-btn">Compare cover levels</button>
+          <div class="table-wrap" id="cover-compare-wrap" hidden><table class="moving" id="cover-compare"></table></div>
+          <p class="section-note" id="cover-compare-note"></p>
+        </section>
+      </div>
+
+      <!-- Warehouses: space and stock -->
+      <div class="view" id="warehouses" hidden>
+        <section id="space">
+          <h2>Warehouse space</h2>
+          <p class="section-note">Cubic feet in use at the start of each week, after arrivals. The dashed line is the usable space from the workbook.</p>
+          <div class="multiples" id="space-charts"></div>
+        </section>
+
+        <section id="stock">
+          <h2>Stock and forecast by product</h2>
+          <p class="section-note">The line is planned stock at the end of each week. The dashed line is the safety buffer. Red marks are weeks with lost sales. Bars are the weekly sales history the baseline is built from; outlined bars are weeks left out of it.<span id="stock-out-note"></span></p>
+          <div class="table-wrap"><table class="stock" id="stock-table"></table></div>
+        </section>
+
+        <section id="events">
+          <h2>Sales events</h2>
+          <p class="section-note">From the Events sheet. In every planning week an event touches, demand is the everyday baseline times the lift; a hot-buy product uses its own lift. Where two events overlap the bigger lift applies. Past events on the sheet take their weeks out of the baseline.</p>
+          <div class="table-wrap"><table class="moving" id="events-table"></table></div>
+        </section>
+      </div>
+
+      <!-- Assumptions, risks and decisions -->
+      <div class="view" id="risks" hidden>
+        <section id="notes">
+          <h2>Assumptions, risks and where a person decides</h2>
+          <div class="notes" id="notes-body"></div>
+        </section>
+      </div>
+
+      <!-- Settings: the money and customer rules from the Assumptions sheet -->
+      <div class="view" id="settings" hidden>
+        <section>
+          <h2>Settings</h2>
+          <p class="section-note">These are the rules on the workbook's Assumptions sheet. Change one and the plan re-runs. Changes stay in this browser tab until you save them.</p>
+          <form class="settings" id="settings-form" novalidate>
+            <div class="field">
+              <label for="set-fx">Exchange rate</label>
+              <div class="input-unit"><span>1 USD =</span><input type="number" id="set-fx" name="fx" min="0.5" max="3" step="0.01" required><span>CAD</span></div>
+              <p class="field-help">Converts the Canadian prices for Mississauga and Calgary into US dollars, so every warehouse is compared in one currency.</p>
+            </div>
+            <div class="field">
+              <label for="set-wait">Customers who wait when a product is out of stock</label>
+              <div class="input-unit"><input type="number" id="set-wait" name="wait" min="0" max="100" step="1" required><span>%</span></div>
+              <p class="field-help" id="set-wait-help">They are served when stock lands. The rest cancel and the sale is lost.</p>
+            </div>
+            <div class="field">
+              <label for="set-deposit">Deposit when a container is ordered</label>
+              <div class="input-unit"><input type="number" id="set-deposit" name="deposit" min="0" max="100" step="1" required><span>%</span></div>
+              <p class="field-help" id="set-deposit-help">The balance is paid when the container ships. Money paid before goods land is charged at the cost of cash below.</p>
+            </div>
+            <div class="field">
+              <label for="set-hold">Holding cost</label>
+              <div class="input-unit"><input type="number" id="set-hold" name="hold" min="0" max="20" step="0.1" required><span>% of unit cost a month</span></div>
+              <p class="field-help">Rent, insurance and handling for stock sitting in a warehouse.</p>
+            </div>
+            <div class="field">
+              <label for="set-cash">Cost of cash</label>
+              <div class="input-unit"><input type="number" id="set-cash" name="cash" min="0" max="20" step="0.1" required><span>% a month</span></div>
+              <p class="field-help">What it costs to have money tied up in deposits and balances before the goods arrive.</p>
+            </div>
+          </form>
+          <div class="settings-actions">
+            <button type="button" id="settings-reset">Undo settings changes</button>
+            <button type="button" id="settings-save">Save as the page's workbook</button>
+          </div>
+        </section>
+
+        <section id="method">
+          <h2>How the plan is calculated</h2>
+          <p class="section-note">Every formula the planner uses, in the order it runs, filled in with the numbers from the workbook loaded now. Change an input and these update with the plan.</p>
+          <div class="method" id="method-body"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="tip" id="tip" hidden></div>
+<div class="drop" id="drop" hidden>Drop the workbook to plan from it</div>
+
+<script src="/buildv2/vendor/xlsx.mini.min.js"></script>
+<script src="/buildv2/planner.js"></script>
+<script src="/buildv2/land.js"></script>
+<script src="/buildv2/app.js"></script>
+</body>
+</html>

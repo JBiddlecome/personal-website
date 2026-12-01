@@ -6,6 +6,7 @@ const { handleGrocery, startDailyChecks } = require('./grocery/api');
 const { handleDossier } = require('./dossier/api');
 const { handleStorybook, startStorybook } = require('./storybook/api');
 const { handleBuildv1 } = require('./buildv1/api');
+const { handleBuildv2 } = require('./buildv2/api');
 const { clientIp, createLimiter, createLoginGuard } = require('./lib/ratelimit');
 const siteLog = require('./lib/sitelog');
 const mapsStore = require('./lib/mapsstore');
@@ -560,6 +561,8 @@ function handleRequest(req, res) {
   if (handleStorybook(req, res, pathname)) return;
   // /buildv1 (26-week buying planner behind a password) is self-contained; see buildv1/api.js.
   if (handleBuildv1(req, res, pathname)) return;
+  // /buildv2 is round 2 of the same planner (late containers, delay notices, sales events); see buildv2/api.js.
+  if (handleBuildv2(req, res, pathname)) return;
 
   const contactsMatch = pathname.match(/^\/api\/maps\/(contacts|schools|regions)(?:\/([A-Za-z0-9_-]+))?$/);
   if (contactsMatch) {
