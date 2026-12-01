@@ -94,6 +94,12 @@ const settings = process.argv[3] ? JSON.parse(process.argv[3]) : {};
     assert.ok(late(lny + 864e5, 0.5) <= late(lny + 864e5, 0.9) && late(lny + 864e5, 0.9) <= late(lny + 864e5, 1), `${l.vendor} to ${l.to}: cover grows with caution`);
     assert.ok(late(lny - 864e5, 0.9) >= late(lny + 864e5, 0.9), `${l.vendor} to ${l.to}: Lunar New Year is never the better season`);
   }
+  // Vendor Lead Time panel: every range holds its typical value, and Lunar New Year orders run later.
+  for (const lt of r.leadTimes) {
+    for (const s of [lt.normal, lt.peak]) if (s.n) assert.ok(s.lo <= s.typical && s.typical <= s.hi, `${lt.id} lead-time range holds its typical delay`);
+    if (lt.affected && lt.peak.n && lt.normal.n) assert.ok(lt.peak.typical > lt.normal.typical, `${lt.id} runs later over Lunar New Year`);
+    console.log(`  ${lt.id.padEnd(6)} lead ${lt.leadDays} d, avg ${lt.avg == null ? '-' : lt.avg.toFixed(1)} d late (${lt.n}); normal ${lt.normal.typical.toFixed(0)} [${lt.normal.lo.toFixed(0)}-${lt.normal.hi.toFixed(0)}]${lt.affected ? `, LNY ${lt.peak.typical.toFixed(0)} [${lt.peak.lo.toFixed(0)}-${lt.peak.hi.toFixed(0)}]` : ''}`);
+  }
   for (const a of r.actions) assert.ok(a.arriveDate >= a.quotedDate, 'the plan never counts on stock before its quoted date');
   // Customers who wait: whoever is still waiting at the end is the backlog (nothing is on backorder at the start).
   if (!r.rolled) assert.ok(Math.abs(Object.values(r.series).flat().reduce((u, x) => u + x.unserved, 0) - t.endBacklog) < 1e-6, 'waiting customers add up to the backlog');
