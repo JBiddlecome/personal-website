@@ -297,7 +297,7 @@ function renderMap(r) {
     const v = transfer ? null : [...r.vendors].sort((p, q) => q.id.length - p.id.length).find((p) => x.from.includes(p.id));
     if (!v && !whAt[transfer]) continue;
     const key = `${transfer || v.id}>${x.to}>${x.eta}`;
-    (inbound[key] = inbound[key] || { v, transfer, to: x.to, eta: x.eta, lines: [] }).lines.push({ product: x.product, qty: x.qty });
+    (inbound[key] = inbound[key] || { v, transfer, to: x.to, eta: x.eta, quoted: x.quoted, delayed: x.delayed, lines: [] }).lines.push({ product: x.product, qty: x.qty });
   }
   for (const s of Object.values(inbound)) {
     if (s.transfer) {
@@ -305,8 +305,10 @@ function renderMap(r) {
         t0: -1e9, t1: dayOf(s.eta) - 7, t2: dayOf(s.eta), big: false, what: contents(s.lines), key: `Transfer>${s.transfer}>${s.to}`, transfer: true });
       continue;
     }
-    ships.push({ a: { vendor: s.v.id, kind: 'order', to: s.to, lines: s.lines, arriveDate: s.eta, goods: 0, freight: 0, already: true }, color: vendorColor(r, s.v.id), path: curve(placeOf(s.v.origin, 0), whAt[s.to], 0.2),
-      t0: -1e9, t1: dayOf(s.eta) - 45, t2: dayOf(s.eta), big: Boolean(s.v.container), what: contents(s.lines), key: `${s.v.id}>${s.v.id}>${s.to}`, transfer: false });
+    // A delayed shipment sails on its quoted dates and waits at the port of entry until its new date.
+    const port = s.delayed ? Math.min(dayOf(s.quoted), dayOf(s.eta)) : dayOf(s.eta);
+    ships.push({ a: { vendor: s.v.id, kind: 'order', to: s.to, lines: s.lines, arriveDate: s.eta, quotedDate: s.quoted, delayed: s.delayed, goods: 0, freight: 0, already: true }, color: vendorColor(r, s.v.id), path: curve(placeOf(s.v.origin, 0), whAt[s.to], 0.2),
+      t0: -1e9, t1: port - 45, port, t2: dayOf(s.eta), big: Boolean(s.v.container), what: contents(s.lines), key: `${s.v.id}>${s.v.id}>${s.to}`, transfer: false });
   }
   const lanes = Object.values(Object.fromEntries(ships.map((s) => [s.key, s])));
   // A stable id per shipment, so a followed shipment stays followed when the plan re-runs (if it still exists).
@@ -343,12 +345,17 @@ function drawDay(withTable) {
   });
   const live = (sel ? [sel] : mapState.ships).filter((s) => d >= s.t0 && d <= s.t2);
   let html = '';
+  let late = '';
   // Small shipments first so containers and their labels sit on top.
   for (const s of [...live].sort((x, y) => x.big - y.big)) {
     if (d < s.t1) { html += `<circle class="ring" cx="${s.path.a.x}" cy="${s.path.a.y}" r="${s.big ? 8 : 5.5}" stroke="${s.color}"/>`; continue; }
-    const p = s.path.at(s.t2 > s.t1 ? (d - s.t1) / (s.t2 - s.t1) : 1);
+    const end = s.port ?? s.t2;
+    const p = s.path.at(end > s.t1 ? Math.min(1, (d - s.t1) / (end - s.t1)) : 1);
     html += `<circle class="dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${s.big ? 6.5 : 4}" fill="${s.color}"/>`;
-    if (s.big || sel) html += `<text x="${(p.x + 10).toFixed(1)}" y="${(p.y - 8).toFixed(1)}">${esc(s.what)} <tspan class="sub">lands ${day(s.a.arriveDate)}</tspan></text>`;
+    // Delayed labels go below the dot (clear of the warehouse label), flip left near the right edge, and are drawn last.
+    const left = s.a.delayed && p.x > 0.7 * self.LAND.W;
+    if (s.a.delayed) late += `<text class="late" x="${(p.x + (left ? -10 : 10)).toFixed(1)}" y="${(p.y + 22).toFixed(1)}"${left ? ' text-anchor="end"' : ''}>${esc(s.what)} <tspan class="sub">lands ${day(s.a.arriveDate)}</tspan></text>`;
+    else if (s.big || sel) html += `<text x="${(p.x + 10).toFixed(1)}" y="${(p.y - 8).toFixed(1)}">${esc(s.what)} <tspan class="sub">lands ${day(s.a.arriveDate)}</tspan></text>`;
   }
   for (const w of r.warehouses) {
     const at = mapState.whAt[w.name];
@@ -357,18 +364,25 @@ function drawDay(withTable) {
     html += `<rect class="gauge-bg" x="${at.x - 5}" y="${at.y - 22}" width="10" height="26" rx="2"/><rect class="gauge" x="${at.x - 5}" y="${(at.y + 4 - 26 * share).toFixed(1)}" width="10" height="${(26 * share).toFixed(1)}" rx="2"/>`
       + `<text class="site" x="${at.x + 12 * at.side}" y="${at.y - 14 + at.dy}" text-anchor="${at.side > 0 ? 'start' : 'end'}">${esc(w.name)} <tspan class="sub">${Math.round(100 * used / w.cap)}% full</tspan></text>`;
   }
-  $('map-live').innerHTML = html;
+  $('map-live').innerHTML = html + late;
+  // A red box around each delayed shipment's label, sized to the text once it is drawn.
+  for (const t of $('map-live').querySelectorAll('text.late')) {
+    const b = t.getBBox();
+    t.insertAdjacentHTML('beforebegin', `<rect class="late-box" x="${(b.x - 4).toFixed(1)}" y="${(b.y - 2).toFixed(1)}" width="${(b.width + 8).toFixed(1)}" height="${(b.height + 4).toFixed(1)}" rx="3"/>`);
+  }
   if (!withTable) return;
   const stage = (s) => {
     if (d < s.t0) return `Not ordered yet; order by ${day(s.a.orderDate)}`;
     if (d > s.t2) return `Landed in ${s.a.to}`;
+    if (s.a.delayed && d >= s.port) return 'Delayed at the port of entry';
     if (s.a.already) return 'Already ordered';
     const v = r.vendors.find((x) => x.id === s.a.vendor);
     return d >= s.t1 ? 'On its way' : v && v.prebuilt ? 'Held at the factory' : 'Being made';
   };
   // Following a shipment keeps its row in the table even before it is ordered and after it lands.
-  const rows = (sel ? [sel] : live.sort((x, y) => x.t2 - y.t2)).map((s) => `<tr class="pick${s === sel ? ' picked' : ''}" data-ship="${esc(s.id)}" tabindex="0" aria-pressed="${s === sel}">`
-    + `<td>${chip(r, s.a)}</td><td>${s.transfer ? `${esc(s.a.from)} <span class="muted">to</span> ` : ''}${esc(s.a.to)}</td><td>${esc(s.what)}</td><td>${stage(s)}</td><td>${day(s.a.arriveDate)}</td><td class="num">${s.a.goods ? money(s.a.goods) : ''}</td><td class="num">${s.a.freight ? money(s.a.freight) : ''}</td></tr>`);
+  const rows = (sel ? [sel] : live.sort((x, y) => x.t2 - y.t2)).map((s) => `<tr class="pick${s === sel ? ' picked' : ''}${s.a.delayed ? ' late' : ''}" data-ship="${esc(s.id)}" tabindex="0" aria-pressed="${s === sel}">`
+    + `<td>${chip(r, s.a)}</td><td>${s.transfer ? `${esc(s.a.from)} <span class="muted">to</span> ` : ''}${esc(s.a.to)}</td><td>${esc(s.what)}</td><td>${stage(s)}</td>`
+    + `<td>${s.a.delayed ? `<b class="bad">Delayed:</b> ${day(s.a.arriveDate)} <span class="muted">(quoted ${day(s.a.quotedDate)})</span>` : day(s.a.arriveDate)}</td><td class="num">${s.a.goods ? money(s.a.goods) : ''}</td><td class="num">${s.a.freight ? money(s.a.freight) : ''}</td></tr>`);
   $('moving-table').innerHTML = `<thead><tr><th>Supplier</th><th>To</th><th>What</th><th>Stage in week ${week}</th><th>Lands</th><th class="num">Goods</th><th class="num">Freight</th></tr></thead><tbody>`
     + (rows.join('') || '<tr><td colspan="7" class="muted">Nothing on order or in transit this week.</td></tr>') + '</tbody>';
   $('map-focus').innerHTML = sel
@@ -546,6 +560,16 @@ function costParts(o) {
 const changeText = (c) => `${c.type === 'add' ? 'Add' : c.type === 'drop' ? 'Drop' : 'Change'}: ${c.kind === 'transfer' ? `transfer ${c.from} to ${c.to}` : `${c.vendor} to ${c.to}`}, `
   + `${c.lines.map((x) => `${x.qty} ${x.product}`).join(' + ')}${c.type === 'change' ? ` (was ${c.was})` : ''}, order by ${day(c.orderDate)}`
   + (c.type === 'drop' ? '' : `, lands ${day(c.arriveDate)}, ${money(c.goods + c.freight)}`);
+// A response's changes, soonest order first. Orders due more than 2 weeks out fold into "Future order changes".
+function changeList(r, changes) {
+  const soon = new Date(Date.parse(r.today) + 14 * DAY).toISOString().slice(0, 10);
+  const sorted = [...changes].sort((a, b) => a.orderDate.localeCompare(b.orderDate));
+  const now = sorted.filter((c) => c.orderDate <= soon);
+  const later = sorted.filter((c) => c.orderDate > soon);
+  const li = (list) => `<ul>${list.map((c) => `<li>${esc(changeText(c))}</li>`).join('')}</ul>`;
+  return (now.length ? li(now) : `<p class="muted">Nothing to change in the next 2 weeks.</p>`)
+    + (later.length ? `<details><summary>Future order changes (${later.length})</summary>${li(later)}</details>` : '');
+}
 const noticeTitle = (r, n) => `${n.vendor} to ${n.to}${n.matched ? `: ${n.lines.map((x) => `${x.qty} ${x.product}`).join(' + ')}` : ''}`;
 function noticeWhen(n) {
   const late = weeksApart(n.original, n.eta);
@@ -569,9 +593,10 @@ function renderDelays(r) {
   // Notices, in the order they are handled.
   const told = r.notices.filter((n) => n.matched);
   const waitCost = sum(told.map((n) => n.options[0].cost));
-  $('notice-note').textContent = r.notices.length
-    ? `${plural(r.notices.length, 'notice')}, handled in this order; each starts from the plan accepted for the one before. Left alone they would cost ${money(waitCost)}. With the responses in use, profit is ${money(r.totals.profit)} against ${money(r.before.profit)} before the notices. The recommended response is the one that changes least among those within ${money(r.settings.optionMargin)} of the best; gaps smaller than that are inside the planner's precision. `
-      + 'Each cost is profit over the 26 weeks against the plan before that notice. The workbook has no list of open orders, so "customers" are counts from the forecast, one unit per order.'
+  // Lost profit if nothing changes, and if each notice gets its recommended response (cost of the recommended option, summed).
+  const recCost = sum(told.map((n) => n.options.find((o) => o.key === n.recommended).cost));
+  $('notice-totals').innerHTML = told.length
+    ? `Lost profit due to no change: <b>${money(waitCost)}</b><br>Lost profit using recommendation: <b>${money(recCost)}</b>`
     : 'No delay notices. Pick a shipment above to report one.';
   $('responses-btn').hidden = !told.length;
   $('notice-list').innerHTML = r.notices.map((n, ni) => {
@@ -592,7 +617,7 @@ function renderDelays(r) {
         + `<div class="option-cost">${costText(o)}</div><button type="button" data-notice="${ni}" data-option="${o.key}" aria-pressed="${inUse}">${inUse ? 'In use' : 'Use this'}</button>`
         + `<div class="option-why">${esc(costParts(o))}${costParts(o) ? '. ' : ''}${left >= 0.5 ? `${int(left)} units still short: ${esc(o.short.map((s) => `${int(s.units)} ${s.product} at ${s.warehouse}`).join(', '))}.` : 'Nothing left short.'}`
         + `${o.warnings.length ? ` <span class="bad">${esc(o.warnings.join(' '))}</span>` : ''}`
-        + `${o.changes.length ? `<details${inUse ? ' open' : ''}><summary>${plural(o.changes.length, 'change')} to the plan</summary><ul>${o.changes.map((c) => `<li>${esc(changeText(c))}</li>`).join('')}</ul></details>` : ''}</div></div>`;
+        + `${o.changes.length ? `<details${inUse ? ' open' : ''}><summary>${plural(o.changes.length, 'change')} to the plan</summary>${changeList(r, o.changes)}</details>` : ''}</div></div>`;
     }).join('')}</div>` : '<p>No response is needed: the plan stays as it is.</p>';
     const base = n.cases && n.cases[1];
     const cases = n.cases ? `<h4>If it clears sooner or later</h4><ul class="cases">${n.cases.map((c) => `<li>Lands ${esc(c.label)}, ${day(c.date)}: profit ${money(c.chosen - base.chosen)} against the assumed date`

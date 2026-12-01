@@ -27,12 +27,12 @@
 
 <div class="shell">
   <nav class="side" id="side" aria-label="Sections" hidden>
-    <a href="#overview">Overview<small>Map, shipments and inputs</small></a>
-    <a href="#buying-plan">Buying plan<small>Summary, this week, week by week</small></a>
-    <a href="#delays">Late shipments<small>Delay notices, options and cover</small></a>
-    <a href="#warehouses">Warehouse space<small>Space, stock and sales events</small></a>
-    <a href="#risks">Assumptions and risks<small>And where a person decides</small></a>
-    <a href="#settings">Settings<small>Rates, rules and how the math works</small></a>
+    <a href="#overview">Overview</a>
+    <a href="#buying-plan">Buying Plan</a>
+    <a href="#delays">Late shipments</a>
+    <a href="#warehouses">Warehouse space</a>
+    <a href="#risks">Assumptions and risks</a>
+    <a href="#settings">Settings</a>
   </nav>
 
   <main id="main">
@@ -126,8 +126,7 @@
       <!-- Late shipments: report a delay, pick a response, and the cover the plan carries -->
       <div class="view" id="delays" hidden>
         <section id="shipments">
-          <h2>Shipments on the way</h2>
-          <p class="section-note">Stock already ordered. When a supplier or carrier says a shipment is late, report it here: the plan is rebuilt around the new date and the ways to respond are costed below.</p>
+          <h2>Late Shipments</h2>
           <div class="table-wrap"><table class="moving" id="ship-table"></table></div>
           <form class="delay-form" id="delay-form" hidden>
             <strong id="delay-form-title"></strong>
@@ -145,7 +144,8 @@
             <h2>Delay notices</h2>
             <button type="button" id="responses-btn">Download the responses</button>
           </div>
-          <p class="section-note" id="notice-note"></p>
+          <p class="section-note" id="notice-note">Note: Notices are best handled in order</p>
+          <p id="notice-totals"></p>
           <div id="notice-list"></div>
         </section>
 

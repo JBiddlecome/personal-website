@@ -47,7 +47,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .shell { max-width: 1320px; margin: 0 auto; padding: 0 24px 96px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px; align-items: start; }
 .side { position: sticky; top: 72px; margin-top: 32px; display: grid; gap: 4px; }
 .side a { display: block; padding: 10px 12px; border-radius: 8px; color: var(--ink); text-decoration: none; font-weight: 600; border-left: 3px solid transparent; }
-.side a small { display: block; font-weight: 400; font-size: 13px; color: var(--ink-3); }
 .side a:hover { background: var(--line-soft); }
 .side a[aria-current='page'] { background: var(--panel); border-left-color: var(--accent); }
 main { min-width: 0; }
@@ -128,6 +127,8 @@ table { border-collapse: collapse; }
 #map-svg .gauge { fill: var(--ink); }
 #map-svg .dot { stroke: #fff; stroke-width: 2; }
 #map-svg .ring { fill: #fff; stroke-width: 2.5; }
+#map-svg .late-box { fill: #fdecec; stroke: var(--bad); stroke-width: 1.5; }
+#map-svg text.late { stroke: #fdecec; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 2px 14px; font-size: 14px; }
 
 /* Charts */
@@ -191,7 +192,6 @@ body.login .error { color: var(--bad); }
   .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .side { position: static; margin-top: 16px; display: flex; overflow-x: auto; gap: 6px; }
   .side a { flex: none; border-left: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; }
-  .side a small { display: none; }
   .side a[aria-current='page'] { border-bottom-color: var(--accent); }
 }
 @media (max-width: 720px) {
@@ -214,6 +214,7 @@ body.login .error { color: var(--bad); }
 /* Following one shipment: pick a row in the table under the map */
 .moving tr.pick { cursor: pointer; }
 .moving tr.pick:hover td { background: #f4f6fa; }
+.moving tr.late td { background: #fdecec; }
 .moving tr.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .moving tr.picked td { background: #eaf0ff; }
 .map-focus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 36px; margin: 0 2px 10px; font-size: 14px; }
