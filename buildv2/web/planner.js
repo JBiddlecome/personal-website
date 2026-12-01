@@ -1042,7 +1042,7 @@
       forecast: Object.fromEntries(Object.keys(F).map((k) => [k, { ...F[k], buffer: M.buf[k].units, fastestWeeks: M.buf[k].fastestWeeks, history: D.history[k].map((h) => h.qty), onHand: D.stock[k].onHand, backlog: D.stock[k].backlog, incoming: sum(D.stock[k].inbound.map((x) => x.qty)), inboundCount: D.stock[k].inbound.length, eta: D.stock[k].inbound.length ? iso(Math.min(...D.stock[k].inbound.map((x) => landed(D, k.split('|')[1], x)))) : null }])),
       historyWeeks: Object.values(D.history).reduce((m, h) => (h.length > m.length ? h : m), []).map((h) => iso(h.weekEnd)),
       actions: actions.map((a) => ({ id: a.id, ...show(a) })),
-      inbound: Object.keys(D.stock).flatMap((k) => D.stock[k].inbound.map((x) => ({ product: k.split('|')[0], to: k.split('|')[1], qty: x.qty, eta: iso(landed(D, k.split('|')[1], x)), from: x.from }))),
+      inbound: Object.keys(D.stock).flatMap((k) => D.stock[k].inbound.map((x) => ({ product: k.split('|')[0], to: k.split('|')[1], qty: x.qty, eta: iso(landed(D, k.split('|')[1], x)), quoted: iso(x.eta0), delayed: x.eta !== x.eta0, from: x.from }))),
       lanes: M.lanes.map((l) => ({ vendor: l.vendor.id, to: l.to, per: l.per, cost: l.cost, leadDays: l.leadDays, leadWeeks: l.leadWeeks, cashShare: l.cashShare, effCube: l.effCube, products: l.products.map((p) => p.id), late: l.late.slice(1, D.weeks + 1) })),
       transfers: D.transfers,
       rows, totals: sim.totals, series: sim.series, space: sim.space, warnings: sim.warnings, baseline: baseline.totals,
