@@ -165,7 +165,7 @@ function renderLead(r) {
   }
   const eventUnits = sum(r.events.map((e) => e.units));
   const told = r.notices.filter((n) => n.matched);
-  const noticeCost = r.before.profit - r.totals.profit;
+  const noticeCost = sum(told.map((n) => Math.max(0, n.options.find((o) => o.key === n.chosen).cost))); // a negative cost is re-planning noise, not a gain
   const notices = told.length ? ` <b>${told.length} delay notice${told.length > 1 ? 's are' : ' is'}</b> built in. Left alone ${told.length > 1 ? 'they' : 'it'} would cost ${money(sum(told.map((n) => n.options[0].cost)))}; with the responses in use ${told.length > 1 ? 'they cost' : 'it costs'} ${noticeCost < 50 ? 'nothing' : money(noticeCost)} (<a href="#notices">see the options</a>).` : '';
   $('lead-text').innerHTML = (r.rolled ? `${esc(rolledText(r))} ` : '') + `From ${day(r.today)} to ${day(new Date(Date.parse(end) + 6 * DAY).toISOString().slice(0, 10))} the plan fills <b>${(100 * t.unitsSold / t.demand).toFixed(1)}%</b> of forecast demand${eventUnits >= 1 ? `, which includes <b>${int(eventUnits)} units</b> from sales events` : ''}. `
     + `It orders <b>${containers} containers</b>, buys <b>${int(premiumUnits)} units</b> from faster, dearer suppliers to cover the weeks before containers land, and moves <b>${int(moved)} units</b> between warehouses.${lost}${notices}`;
@@ -729,7 +729,8 @@ function renderDelays(r) {
   const told = r.notices.filter((n) => n.matched);
   const waitCost = sum(told.map((n) => n.options[0].cost));
   // Lost profit if nothing changes, and if each notice gets its recommended response (cost of the recommended option, summed).
-  const recCost = sum(told.map((n) => n.options.find((o) => o.key === n.recommended).cost));
+  // A negative cost is re-planning noise, not a gain from the delay, so it counts as zero (as on each notice's card).
+  const recCost = sum(told.map((n) => Math.max(0, n.options.find((o) => o.key === n.recommended).cost)));
   $('notice-totals').innerHTML = told.length
     ? `Lost profit due to no change: <b>${money(waitCost)}</b><br>Lost profit using recommendation: <b>${money(recCost)}</b>`
     : 'No delay notices. Pick a shipment above to report one.';
