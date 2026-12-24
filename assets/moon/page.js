@@ -162,7 +162,63 @@
       <text x="${(g2.x + g2.rx + 12).toFixed(1)}" y="${(g2.y + 5).toFixed(1)}">Clear ${clock(event.clear)}</text>
       <text x="${(g1.x + g1.rx + 12).toFixed(1)}" y="${(g1.y + g1.ry).toFixed(1)}">Top edge ${clock(event.first)}</text>`;
     frame = { X, Y, px };
+    placeBox({ left: cx / px, right: (w - cx) / px, up: cy / px, down: (h - cy) / px }, mid);
     show(shown);
+  }
+
+  // The whole ridge at one scale both ways, with a box around the part drawn above. It never moves; the box does.
+  const strip = $('strip');
+  const WEST = 44; // compass bearings at the strip's left and right edges
+  const EAST = 136;
+  const FLOOR = -0.8;
+  const CEILING = 12;
+  let stripPx = 0;
+  const SX = (az) => (az - WEST) * stripPx;
+  const SY = (alt) => (CEILING - alt) * stripPx;
+
+  function drawStrip() {
+    const w = strip.clientWidth;
+    if (!w) return;
+    stripPx = w / (EAST - WEST);
+    const base = SY(FLOOR);
+    const d = model.data;
+    const land = (from, to) => {
+      let p = `M${SX(from).toFixed(1)} ${base.toFixed(1)}`;
+      for (let az = from; az < to; az += 0.1) p += `L${SX(az).toFixed(1)} ${SY(model.skyline(az)).toFixed(1)}`;
+      return `${p}L${SX(to).toFixed(1)} ${SY(model.skyline(to)).toFixed(1)}V${base.toFixed(1)}Z`;
+    };
+    const label = (az, text, anchor) => `<text x="${SX(az).toFixed(1)}" y="${(base + 20).toFixed(1)}" text-anchor="${anchor}">${text}</text>`;
+    strip.setAttribute('height', Math.ceil(base + 26));
+    strip.innerHTML = `
+      <path class="ground" d="${land(WEST, d.verdugoEnd)}"/>
+      <path class="beyond" d="${land(d.verdugoEnd, EAST)}"/>
+      <g class="dots"></g>
+      <g class="slide" hidden><rect rx="3"/><circle r="5"/></g>
+      ${label(WEST, 'Northeast', 'start')}${label(90, 'East', 'middle')}${label(EAST, 'Southeast', 'end')}
+      <text x="${w}" y="${(SY(8.6)).toFixed(1)}" text-anchor="end">Past the Verdugos</text>`;
+    drawDots();
+  }
+  function drawDots() { // just above the crest, so they stand out against the sky
+    const r = Math.max(1.6, Math.min(3, stripPx / 4));
+    strip.querySelector('.dots').innerHTML = list.map((e) => `<circle cx="${SX(e.az).toFixed(1)}" cy="${(SY(e.alt) - r - 3).toFixed(1)}" r="${r}"/>`).join('');
+  }
+  // `reach` is how many degrees the big picture shows on each side of the moon; `mid` is the moon halfway up.
+  function placeBox(reach, mid) {
+    const slide = strip.querySelector('.slide');
+    if (!slide) return;
+    slide.toggleAttribute('hidden', !mid);
+    if (!mid) { strip.setAttribute('aria-label', 'The whole ridge from northeast to southeast'); return; }
+    const x0 = Math.max(WEST, mid.az - reach.left);
+    const x1 = Math.min(EAST, mid.az + reach.right);
+    const y0 = Math.min(CEILING, mid.alt + reach.up);
+    const y1 = Math.max(FLOOR, mid.alt - reach.down);
+    const box = slide.querySelector('rect');
+    box.setAttribute('x', ((x0 - mid.az) * stripPx).toFixed(1));
+    box.setAttribute('width', ((x1 - x0) * stripPx).toFixed(1));
+    box.setAttribute('y', ((mid.alt - y0) * stripPx).toFixed(1));
+    box.setAttribute('height', ((y0 - y1) * stripPx).toFixed(1));
+    slide.style.transform = `translate(${SX(mid.az).toFixed(1)}px, ${SY(mid.alt).toFixed(1)}px)`;
+    strip.setAttribute('aria-label', `The whole ridge from northeast to southeast. This moonrise is at ${Math.round(mid.az)} degrees, ${compass(mid.az)}.`);
   }
 
   function show(ms) {
@@ -224,6 +280,7 @@
     for (const row of $('rows').children) { if (row.dataset.date === day) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current'); }
     if (!r) {
       event = frame = null;
+      placeBox(null, null);
       view.innerHTML = '';
       const after = model.upcoming(midnight(shiftDate(iso, 1)) - 1, 5).find((x) => x.first >= midnight(shiftDate(iso, 1)));
       $('when').textContent = longDate(midnight(iso) + 12 * HOUR);
@@ -256,6 +313,7 @@
         <td>${discIcon(r)}<span class="wide">${phaseName(r.phase)}, </span>${Math.round(r.lit * 100)}%</td>
         <td class="wide">${skyName(r)}</td></tr>`;
     }).join('');
+    if (stripPx) drawDots();
   }
 
   $('rows').addEventListener('click', (e) => {
@@ -283,8 +341,9 @@
     } else if (!chosen && event) $('note').textContent = describe(event);
   }, 1000);
 
-  const resize = new ResizeObserver(drawScene);
+  const resize = new ResizeObserver(() => { drawStrip(); drawScene(); });
   const asked = new URLSearchParams(location.search).get('date');
+  drawStrip();
   renderRows();
   select(asked && inRange(asked) ? asked : null, true);
   resize.observe(view);
