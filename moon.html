@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="When the moon comes up over the Verdugo Mountains, seen from Burbank: the minute its top edge appears and the minute the whole disc is clear of the ridge." />
+  <title>Moonrise over the Verdugos — Jake Biddlecome</title>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-W6XBKR2MPE"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-W6XBKR2MPE');
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/assets/moon/moon.css" />
+</head>
+<body class="moon-page">
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="wordmark" href="/">Jake Biddlecome</a>
+      <a class="moon-home" href="/">Back to home</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="scene" id="scene" aria-labelledby="answer">
+      <svg id="view" role="img" aria-label="The moon crossing the ridge of the Verdugo Mountains, drawn to scale"></svg>
+      <div class="scene-copy">
+        <p id="when">Moonrise over the Verdugo Mountains, from my house in Burbank</p>
+        <h1 id="answer">Working out the next moonrise…</h1>
+        <p id="note"></p>
+      </div>
+      <div class="scrub">
+        <button type="button" id="play" aria-label="Play the crossing">
+          <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5z"/></svg>
+          <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>
+        </button>
+        <input type="range" id="time" min="0" max="1000" value="0" aria-label="Time during the crossing" />
+        <output id="readout" for="time"></output>
+      </div>
+    </section>
+
+    <section class="wrap facts" aria-label="Times">
+      <form class="pick" id="pick">
+        <label for="date">Date</label>
+        <button type="button" id="prev" aria-label="Previous day">‹</button>
+        <input type="date" id="date" min="2000-01-01" max="2099-12-31" />
+        <button type="button" id="next" aria-label="Next day">›</button>
+        <button type="button" class="text-btn" id="reset">Next moonrise</button>
+      </form>
+      <dl id="figures">
+        <div><dt>Top edge appears</dt><dd id="f-first">–</dd></div>
+        <div><dt>Bottom edge clears</dt><dd id="f-clear">–</dd></div>
+        <div><dt>Edge to edge</dt><dd id="f-took">–</dd></div>
+        <div><dt>Where to look</dt><dd id="f-where">–</dd></div>
+      </dl>
+    </section>
+
+    <section class="wrap coming">
+      <h2 class="section-title">Coming moonrises</h2>
+      <table>
+        <thead><tr><th>Date</th><th>Top edge</th><th>All clear</th><th class="wide">Direction</th><th>Moon</th><th class="wide">Sky</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <button type="button" class="btn btn-line" id="more">Show 30 more</button>
+    </section>
+
+    <section class="wrap method">
+      <h2 class="section-title">How it works</h2>
+      <div>
+        <p><b>The ridge.</b> The skyline comes from the U.S. Geological Survey's 2023 airborne lidar, which maps the bare ground in one-meter squares. From eye height at my house, a line of sight goes out every fiftieth of a degree and keeps the steepest ground it meets, allowing for the curve of the earth and the slight bend of light near the ground. Seen from here the ridge stands up to 7.7° above level, so the moon arrives well after the published moonrise.</p>
+        <p><b>The moon.</b> Your browser works out the moon's position with <a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a>, for this spot rather than the center of the earth, at its true size that night and lifted by the atmosphere. The top edge time is when any part of the disc first shows above the ridge. The bottom edge time is when no part of it is still behind.</p>
+        <p><b>How close it is.</b> The 2016 lidar survey puts the ridge within 0.02° of the same place, about six seconds of moonrise. Against NASA JPL's DE421 ephemeris, 208 Verdugo moonrises between 2025 and 2049 matched to within about four seconds. The map leaves out trees and towers: a 15-foot tree on the crest can add about 15 seconds. Watching from a second floor takes off about 10.</p>
+        <p><b>Low directions.</b> Due east and beyond, the ridge drops to about the height of the neighboring rooftops seen from ground level. For part of each month the moon rises past the south end altogether, where the ground is nearly level. The times are for bare ground, so on those nights houses and trees hold the moon back longer unless you watch from upstairs.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="wrap footer-inner"><span>Terrain: USGS 3D Elevation Program</span><div class="footer-links"><a href="/">Home</a><a href="/resume">Resume</a></div></div></footer>
+
+  <script src="/assets/moon/vendor/astronomy.browser.min.js"></script>
+  <script src="/assets/moon/moonrise.js"></script>
+  <script src="/assets/moon/page.js"></script>
+</body>
+</html>

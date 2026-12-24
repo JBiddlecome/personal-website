@@ -66,7 +66,7 @@ const ROOT_DIR = __dirname;
 // The only files the public site serves. Everything else in this folder (source code, logs, data/, .env files)
 // is never sent, whatever its name. Add a new page or root-level asset here; anything under assets/ is public
 // (assets/maps/ additionally needs the maps login).
-const PUBLIC_FILES = new Set(['index.html', 'resume.html', 'resume.pdf', 'style.css', 'app.js', 'profile.jpg', 'Profile Picture BW.png', 'maps.html', 'maps-login.html']);
+const PUBLIC_FILES = new Set(['index.html', 'resume.html', 'resume.pdf', 'style.css', 'app.js', 'profile.jpg', 'Profile Picture BW.png', 'maps.html', 'maps-login.html', 'moon.html']);
 const PUBLIC_DIRS = ['assets/'];
 const isPublicPath = (p) => !p.split('/').some((part) => part.startsWith('.'))
   && (PUBLIC_FILES.has(p) || PUBLIC_DIRS.some((dir) => p.startsWith(dir)));

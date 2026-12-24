@@ -6,3 +6,4 @@ data/
 scripts/.lausd-cache/
 grocery/grocery_list.xlsx
 .storybook-data/
+scripts/.moon-cache/
