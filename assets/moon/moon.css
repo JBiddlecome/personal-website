@@ -26,6 +26,18 @@
 .moon-page :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .scene :focus-visible { outline-color: #fff; }
 
+.whole { padding-top: 28px; }
+.whole svg { display: block; width: 100%; overflow: visible; }
+.whole text { font: 500 14px var(--sans); fill: var(--ink-soft); }
+.whole .ground { fill: var(--navy); }
+.whole .beyond { fill: #8b9bb0; }
+.whole .dots circle { fill: var(--navy); fill-opacity: .55; }
+.whole .slide { transition: transform .7s var(--ease); }
+.whole .slide[hidden] { display: none; }
+.whole .slide rect { fill: var(--accent); fill-opacity: .1; stroke: var(--accent); stroke-width: 2; }
+.whole .slide circle { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.whole p { margin: 12px 0 0; max-width: 44em; font-size: 15px; color: var(--ink-soft); }
+
 .facts { padding-top: 32px; }
 .pick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .pick label { font-weight: 600; margin-right: 6px; }
@@ -64,6 +76,7 @@
   .scrub { bottom: 16px; flex-wrap: wrap; gap: 4px 14px; }
   .scrub output { order: -1; width: 100%; text-align: center; }
   #figures { grid-template-columns: 1fr 1fr; gap: 20px 16px; }
+  .whole text { font-size: 13px; }
   .pick .text-btn { margin-left: 0; }
   .coming .wide { display: none; }
   .coming td, .coming th { padding-right: 6px; }
