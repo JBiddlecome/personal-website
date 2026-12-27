@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>The noon sun — Jake Biddlecome</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/assets/moon/moon.css" />
+  <style>
+    /* Layout, slider and type come from the /moon page; this is only what differs. */
+    .scene { height: calc(100svh - 110px); min-height: 560px; }
+    .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    .scene canvas:active { cursor: grabbing; }
+    .scene canvas:focus-visible { outline-offset: -4px; }
+    .scene.empty canvas, .scene.empty .choices { display: none; }
+    .scene-copy, .marks { text-shadow: 0 1px 8px rgba(8, 24, 48, .65); }
+    .scene-copy p { max-width: 21em; }
+    .marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; font: 600 14px var(--sans); }
+    .marks span { position: absolute; left: 0; top: 0; white-space: nowrap; }
+    .choices { max-width: none; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 20px; }
+    .choices div { display: flex; pointer-events: auto; border-radius: 10px; overflow: hidden; background: rgba(12, 28, 54, .72); }
+    .choices button { min-height: 44px; padding: 0 14px; border: 0; background: none; color: #fff; font: 500 15px var(--sans); white-space: nowrap; cursor: pointer; }
+    .choices button[aria-pressed="true"] { background: #fff; color: var(--navy-deep); }
+    .choices button:focus-visible { outline-offset: -4px; }
+    .choices button[aria-pressed="true"]:focus-visible { outline-color: var(--navy-deep); }
+    @media (max-width: 720px) {
+      .scene { height: 84svh; }
+      .scene-copy { padding-top: 16px; height: 100%; }
+      .scene-copy h1 { margin: 4px 0 6px; }
+      .scene-copy p { font-size: 15px; }
+      .choices { position: absolute; bottom: 68px; gap: 8px; }
+      .choices button { padding: 0 11px; font-size: 14px; }
+    }
+  </style>
+  <script type="importmap">{ "imports": { "three": "/dossier/floorplan/vendor/three/three.module.min.js" } }</script>
+</head>
+<body class="moon-page">
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="wordmark" href="/">Jake Biddlecome</a>
+      <a class="moon-home" href="/moon">Moonrise</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="scene" id="scene" aria-labelledby="answer">
+      <canvas id="view" tabindex="0" role="application" aria-label="The sky and surroundings from home. Drag or use the arrow keys to look around."></canvas>
+      <div class="marks" id="marks" aria-hidden="true"></div>
+      <div class="scene-copy">
+        <p>The noon sun from home</p>
+        <h1 id="answer">Loading the neighborhood…</h1>
+        <p id="note"></p>
+        <div class="choices">
+          <div role="group" aria-label="Which noon">
+            <button type="button" data-noon="standard" aria-pressed="true">Standard time</button>
+            <button type="button" data-noon="clock" aria-pressed="false">Clock time</button>
+          </div>
+          <div role="group" aria-label="Where to stand">
+            <button type="button" data-stand="patio" aria-pressed="true">On the patio</button>
+            <button type="button" data-stand="roof" aria-pressed="false">Above the roofs</button>
+          </div>
+        </div>
+      </div>
+      <div class="scrub">
+        <input type="range" id="day" min="0" max="364" value="0" aria-label="Day of the year" />
+      </div>
+    </section>
+
+    <section class="wrap method">
+      <h2 class="section-title">How it works</h2>
+      <div>
+        <p><b>The figure 8.</b> Each dot is the sun at noon on one day of this year, and the large dots are the first of each month. The sun climbs and sinks with the seasons because the earth is tilted. It drifts east and west because the earth's orbit is slightly oval and tilted against the equator, so the sun runs up to 16 minutes ahead of the clock and 14 behind.</p>
+        <p><b>Standard time and clock time.</b> Standard time keeps noon in the same place all year, which is 1:00 PM on the clock in summer, and draws one unbroken 8. Clock time uses 12:00 on the wall. When daylight time starts in March the clock's noon comes an hour earlier, so the sun jumps about 15 degrees back along its path, and in November it jumps forward again.</p>
+        <p><b>The surroundings.</b> Houses, trees and fences come from the U.S. Geological Survey's airborne lidar of Los Angeles, about 24 measurements per square meter, colored from its aerial photos. The mountains are its 30-meter terrain. Faded dots are days when something stands between you and the noon sun.</p>
+        <p><b>How close it is.</b> Directions are true to the compass, and the sun is drawn at its real size, half a degree across. The lidar flight was in 2023, so trees have grown since and anything built later is missing.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="wrap footer-inner"><span>Terrain and photos: U.S. Geological Survey</span><div class="footer-links"><a href="/">Home</a><a href="/moon">Moonrise</a></div></div></footer>
+
+  <script src="/assets/moon/vendor/astronomy.browser.min.js"></script>
+  <script src="./analemma.js"></script>
+  <script type="module" src="./page.js"></script>
+</body>
+</html>
