@@ -6,6 +6,7 @@
 //   node dossier/publish.js --floorplan [site-url]  upload only apartment.js from the apartment model folder (override
 //                                               with FLOORPLAN_DIR). Add --layout to also upload layout.json. The layout
 //                                               is edited on the site, so run dossier/pull.js first or you overwrite those edits.
+//   node dossier/publish.js --sun [site-url]    upload only the /sun page's surroundings (scripts/build-sun-scene.py makes them)
 //
 // Reads DOSSIER_PASSWORD from the environment or the repo's .env, logs in for a short-lived token,
 // then uploads ~/Dossier/data/dossier.json (plus journal-prompts.json if present) and every image in ~/Dossier/photos (override the folder
@@ -27,6 +28,7 @@ function envFromFile(key) {
 const args = process.argv.slice(2);
 const WITH_BOOKS = args.includes('--books');
 const FLOORPLAN_ONLY = args.includes('--floorplan');
+const SUN_ONLY = args.includes('--sun');
 const FLOORPLAN_DIR = process.env.FLOORPLAN_DIR || path.join(os.homedir(), 'GitHub Local', 'Apartment Floorplan');
 const SITE = (args.find((a) => !a.startsWith('--')) || 'https://jakebiddlecome.com').replace(/\/$/, '');
 const DIR = process.env.DOSSIER_DIR || path.join(os.homedir(), 'Dossier');
@@ -39,6 +41,8 @@ async function main() {
   if (FLOORPLAN_ONLY) {
     files.push(path.join(FLOORPLAN_DIR, 'apartment.js'));
     if (args.includes('--layout')) files.push(path.join(FLOORPLAN_DIR, 'layout.json'));
+  } else if (SUN_ONLY) {
+    for (const f of ['sun-scene.json', 'sun-near.jpg', 'sun-far.jpg']) files.push(path.join(DIR, 'data', f));
   } else {
     files.push(path.join(DIR, 'data', 'dossier.json'));
     const prompts = path.join(DIR, 'data', 'journal-prompts.json');

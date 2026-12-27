@@ -132,6 +132,7 @@ function handleDossier(req, res, pathname) {
   // Same for the apartment model. The trailing slash matters: the page loads its files by relative path.
   if (pathname === '/job_check' || pathname === '/job_check/') { res.writeHead(302, { Location: '/dossier/job_check', ...PRIVATE_HEADERS }); res.end(); return true; }
   if (pathname === '/floorplan' || pathname === '/floorplan/') { res.writeHead(302, { Location: '/dossier/floorplan/', ...PRIVATE_HEADERS }); res.end(); return true; }
+  if (pathname === '/sun' || pathname === '/sun/') { res.writeHead(302, { Location: '/dossier/sun/', ...PRIVATE_HEADERS }); res.end(); return true; }
   if (pathname !== '/dossier' && !pathname.startsWith('/dossier/')) return false;
   route(req, res, pathname).catch((err) => {
     const status = err.status || 500;
@@ -152,6 +153,8 @@ async function route(req, res, pathname) {
     if (pathname === '/dossier/floorplan') { res.writeHead(302, { Location: '/dossier/floorplan/', ...PRIVATE_HEADERS }); res.end(); return; }
     // 401, not 200, so the page's offline copy never saves the sign-in form in its place.
     if (pathname === '/dossier/floorplan/') { if (isAuthed(req)) serveWeb(res, 'floorplan/index.html'); else serveWeb(res, 'login.html', 401); return; }
+    if (pathname === '/dossier/sun') { res.writeHead(302, { Location: '/dossier/sun/', ...PRIVATE_HEADERS }); res.end(); return; }
+    if (pathname === '/dossier/sun/') { serveWeb(res, isAuthed(req) ? 'sun/index.html' : 'login.html'); return; }
     const data = FLOORPLAN_DATA[pathname];
     if (data && isAuthed(req)) {
       const stored = await store.getFile(data.name);
